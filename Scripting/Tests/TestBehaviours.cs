@@ -356,3 +356,40 @@ public sealed class ForceProbe : Behaviour
 		Transform.Scale = _body.LinearVelocity;
 	}
 }
+
+/// <summary>Queries static boxes and a trigger with box and circle overlaps, then checks allocation.</summary>
+public sealed class OverlapProbe : Behaviour
+{
+	public override void OnAwake()
+	{
+		var scene = Entity.Scene;
+		Entity Place(string name, float x, bool trigger = false)
+		{
+			var entity = scene.CreateEntity(name); entity.Transform.Position = new Vector2(x, 0);
+			entity.AddComponent<RigidBody2D>(body => body.Configure(BodyType.Static));
+			entity.AddComponent<BoxCollider2D>(box => box.Configure(new Vector2(20), trigger: trigger));
+			return entity;
+		}
+		var left = Place("Overlap Left", 0);
+		var right = Place("Overlap Right", 50, trigger: true);
+		var far = Place("Overlap Far", 200);
+		var found = new Entity[4];
+		if (scene.OverlapBox(new Vector2(25, 0), new Vector2(80, 20), found) != 2
+			|| !found.AsSpan(0, 2).Contains(left) || !found.AsSpan(0, 2).Contains(right)) throw new Exception("Box overlap missed an entity or a trigger.");
+		if (scene.OverlapBox(new Vector2(25, 0), new Vector2(80, 20), found, left) != 1 || found[0] != right) throw new Exception("Overlap ignored entity was reported.");
+		if (scene.OverlapCircle(new Vector2(200, 14), 5, found) != 1 || found[0] != far) throw new Exception("Circle overlap failed.");
+		if (scene.OverlapCircle(new Vector2(200, 40), 5, found) != 0) throw new Exception("Disjoint circle reported an overlap.");
+		var single = new Entity[1];
+		if (scene.OverlapBox(new Vector2(25, 0), new Vector2(80, 20), single) != 2 || single[0] == default) throw new Exception("A short result buffer lost the total count.");
+		far.SetEnabled(false);
+		if (scene.OverlapCircle(new Vector2(200, 0), 5, found) != 0) throw new Exception("A disabled entity was reported.");
+		for (int index = 0; index < 10; index++) scene.OverlapBox(new Vector2(25, 0), new Vector2(80, 20), []);
+		long allocated = GC.GetAllocatedBytesForCurrentThread();
+		for (int index = 0; index < 100; index++)
+		{
+			if (scene.OverlapBox(new Vector2(25, 0), new Vector2(80, 20), []) != 2) throw new Exception("Count-only overlap failed.");
+		}
+		if (GC.GetAllocatedBytesForCurrentThread() != allocated) throw new Exception("Count-only overlap queries allocated.");
+		Transform.Scale = new Vector2(7);
+	}
+}

@@ -59,6 +59,37 @@ public readonly struct Scene
 		ulong token = NativeApi.SceneCommand(_handle, 7, v, ignore.Handle);
 		normal = new(v[2], v[3]); return token != 0;
 	}
+	/// <summary>Finds active entities whose colliders, triggers included, overlap an axis-aligned pixel box.</summary>
+	/// <returns>The total number found; only the first <c>results.Length</c> are written. Each written Entity view
+	/// allocates like a Raycast hit, so pass an empty span to count overlaps without allocating.</returns>
+	public int OverlapBox(Vector2 center, Vector2 size, Span<Entity> results, Entity ignore = default)
+	{
+		if (size.X <= 0 || size.Y <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+		Span<float> v = stackalloc float[10]; v[0] = center.X; v[1] = center.Y; v[2] = size.X; v[3] = size.Y;
+		return Overlap(v, results, ignore);
+	}
+
+	/// <summary>Finds active entities whose colliders, triggers included, overlap a pixel circle.</summary>
+	/// <returns>The total number found; only the first <c>results.Length</c> are written. Each written Entity view
+	/// allocates like a Raycast hit, so pass an empty span to count overlaps without allocating.</returns>
+	public int OverlapCircle(Vector2 center, float radius, Span<Entity> results, Entity ignore = default)
+	{
+		if (radius <= 0) throw new ArgumentOutOfRangeException(nameof(radius));
+		Span<float> v = stackalloc float[10]; v[0] = center.X; v[1] = center.Y; v[2] = radius; v[4] = 1;
+		return Overlap(v, results, ignore);
+	}
+
+	private int Overlap(Span<float> query, Span<Entity> results, Entity ignore)
+	{
+		int count = checked((int)NativeApi.SceneCommand(_handle, 8, query, ignore.Handle));
+		Span<float> unused = stackalloc float[10];
+		for (int index = 0; index < count && index < results.Length; index++)
+		{
+			results[index] = new Entity(NativeApi.SceneCommand(_handle, 9, unused, (ulong)index));
+		}
+		return count;
+	}
+
 	/// <summary>Obtains a native mixer view for this scene lifetime; cache it during setup.</summary>
 	public AudioMixer Audio => new(this);
 

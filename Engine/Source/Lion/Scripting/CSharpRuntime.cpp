@@ -151,6 +151,8 @@ namespace Lion
 			std::vector<std::string> scriptNames;
 			std::unordered_map<std::string, std::vector<ScriptingDetail::ScriptField>> fieldDefaults;
 			std::vector<std::pair<uint64, Component*>> pendingComponentRemoval;
+			std::vector<Entity*> overlapEntities;  // Reused so per-frame overlap queries do not allocate.
+			std::vector<uint64> overlapTokens;
 		};
 
 		RuntimeState& State()
@@ -853,6 +855,28 @@ namespace Lion
 					const bool found = scene.GetPhysicsWorld()->Raycast({ values[0], values[1] }, { values[2], values[3] }, hit, ignore.get());
 					*other = found ? EntityToken(SharedEntity(hit.entity)) : 0;
 					values[0] = hit.position.x; values[1] = hit.position.y; values[2] = hit.normal.x; values[3] = hit.normal.y; values[4] = hit.fraction;
+				}
+				else if (operation == 8)
+				{
+					// values: center x/y, box width/height or circle radius, then 0 for a box or 1 for a circle.
+					const auto ignore = *other == 0 ? nullptr : FindEntity(*other);
+					auto& state = State();
+					PhysicsWorld* world = scene.GetPhysicsWorld();
+					if (values[4] == 0) world->OverlapBox({ values[0], values[1] }, { values[2], values[3] }, state.overlapEntities, ignore.get());
+					else if (values[4] == 1) world->OverlapCircle({ values[0], values[1] }, values[2], state.overlapEntities, ignore.get());
+					else return kFailure;
+					state.overlapTokens.clear();
+					for (Entity* entity : state.overlapEntities)
+					{
+						const auto known = state.entityHandles.find(entity);
+						state.overlapTokens.push_back(known != state.entityHandles.end() ? known->second : EntityToken(SharedEntity(entity)));
+					}
+					*other = state.overlapTokens.size();
+				}
+				else if (operation == 9)
+				{
+					if (*other >= State().overlapTokens.size()) return kFailure;
+					*other = State().overlapTokens[*other];
 				}
 				else if (operation == 10 && values[0] >= 0 && values[0] <= 2) Audio::SetBusVolume(static_cast<AudioBus>(static_cast<int32>(values[0])), values[1]);
 				else if (operation == 11 && text && values[3] >= 0 && values[3] <= 2)

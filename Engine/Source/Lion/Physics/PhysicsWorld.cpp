@@ -82,6 +82,42 @@ namespace Lion
 		return context.found;
 	}
 
+	static int32 Overlap(b2WorldId world, const b2ShapeProxy& proxy, std::vector<Entity*>& results, const Entity* ignore)
+	{
+		struct Context { std::vector<Entity*>& results; const Entity* ignore; } context{ results, ignore };
+		b2World_OverlapShape(world, &proxy, b2DefaultQueryFilter(), [](b2ShapeId shape, void* user)
+		{
+			auto& context = *static_cast<Context*>(user);
+			auto* entity = static_cast<Entity*>(b2Body_GetUserData(b2Shape_GetBody(shape)));
+			// An entity with several shapes is reported once.
+			if (entity && entity != context.ignore && entity->IsActive()
+				&& std::find(context.results.begin(), context.results.end(), entity) == context.results.end())
+				context.results.push_back(entity);
+			return true;
+		}, &context);
+		return static_cast<int32>(results.size());
+	}
+
+	int32 PhysicsWorld::OverlapBox(const glm::vec2& center, const glm::vec2& size,
+		std::vector<Entity*>& results, const Entity* ignore) const
+	{
+		results.clear();
+		if (!std::isfinite(center.x) || !std::isfinite(center.y) || !std::isfinite(size.x) || !std::isfinite(size.y)
+			|| size.x <= 0.0f || size.y <= 0.0f) return 0;
+		const glm::vec2 minimum = (center - size * 0.5f) * MetersPerPixel, maximum = (center + size * 0.5f) * MetersPerPixel;
+		const b2Vec2 corners[] = { { minimum.x, minimum.y }, { maximum.x, minimum.y }, { maximum.x, maximum.y }, { minimum.x, maximum.y } };
+		return Overlap(mWorldId, b2MakeProxy(corners, 4, 0.0f), results, ignore);
+	}
+
+	int32 PhysicsWorld::OverlapCircle(const glm::vec2& center, float32 radius,
+		std::vector<Entity*>& results, const Entity* ignore) const
+	{
+		results.clear();
+		if (!std::isfinite(center.x) || !std::isfinite(center.y) || !std::isfinite(radius) || radius <= 0.0f) return 0;
+		const b2Vec2 point = { center.x * MetersPerPixel, center.y * MetersPerPixel };
+		return Overlap(mWorldId, b2MakeProxy(&point, 1, radius * MetersPerPixel), results, ignore);
+	}
+
 	void PhysicsWorld::Register(RigidBody2D* body)
 	{
 		mBodies.push_back(body);

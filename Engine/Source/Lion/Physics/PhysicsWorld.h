@@ -41,6 +41,14 @@ namespace Lion
 		LION_API bool Raycast(const glm::vec2& origin, const glm::vec2& translation,
 			PhysicsRaycastHit& hit, const Entity* ignore = nullptr) const;
 
+		// Collects the active entities whose colliders (triggers included) overlap an axis-aligned world-pixel
+		// box or a circle, each entity once, optionally excluding 'ignore'. Clears 'results' first and keeps
+		// its capacity, so a caller reusing one buffer does not allocate per query. Returns the count found.
+		LION_API int32 OverlapBox(const glm::vec2& center, const glm::vec2& size,
+			std::vector<Entity*>& results, const Entity* ignore = nullptr) const;
+		LION_API int32 OverlapCircle(const glm::vec2& center, float32 radius,
+			std::vector<Entity*>& results, const Entity* ignore = nullptr) const;
+
 		// Advances the simulation, syncs transforms and dispatches collisions.
 		void Step(float32 deltaTime);
 

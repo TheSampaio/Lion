@@ -220,6 +220,10 @@ int main(int argc, const char* argv[])
 		Require(std::abs(velocity.x - 50) < 0.5f && std::abs(velocity.y - 600) < 15,
 			"Force/impulse response was wrong: (" + std::to_string(velocity.x) + ", " + std::to_string(velocity.y) + ").");
 		forceScene->Clear();
+		const auto overlapScene = MakeReference<Scene>();
+		const auto overlap = AddScript(overlapScene, "Lion.Scripting.Tests.OverlapProbe");
+		Require(overlap->GetTransform()->GetScale() == Vector2(7), "Overlap queries failed: " + CSharpRuntime::GetLastError());
+		overlapScene->Clear();
 		Require(CSharpRuntime::GetLastError().find("visitor received") == std::string::npos, "A trigger visitor heard trigger events.");
 		Reference<Entity> probe = AddScript(scene, "Lion.Scripting.Tests.LifecycleProbe");
 		Require(probe->GetTransform()->GetPosition() == Vector2(1, 2), CSharpRuntime::GetLastError());
