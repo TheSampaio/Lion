@@ -217,8 +217,23 @@ namespace Lion
 
 		static LION_API const std::vector<InputAction>& GetActionMap();
 		static LION_API void SetActionMap(const std::vector<InputAction>& actions);
+
+		// Adds or replaces one action by name at runtime. Unlike SetActionMap, the other actions keep their
+		// press-edge history, so rebinding one control does not make every held control report a new press.
+		static LION_API void SetAction(const InputAction& action);
 		static LION_API bool LoadActionMap(const std::string& path);
 		static LION_API bool SaveActionMap(const std::string& path, const std::vector<InputAction>& actions);
+
+		// The unsealed JSON form of an action map, shared by the asset file and by games that persist a
+		// player's rebinding themselves. Parsing replaces 'actions' only when the whole text is valid.
+		static LION_API std::string SerializeActionMap(const std::vector<InputAction>& actions);
+		static LION_API bool ParseActionMap(const std::string& text, std::vector<InputAction>& actions);
+
+		// Reports the first keyboard key, mouse button, gamepad button or gamepad axis pushed past half its
+		// travel during this frame, for rebinding screens. Poll it every frame while listening: polling arms
+		// the capture for the following frames, and anything already held when listening began is ignored
+		// until it is released and pressed again. Gamepad captures listen to every connected gamepad.
+		static LION_API bool GetPressedBinding(InputBinding& binding);
 
 		friend Application;
 

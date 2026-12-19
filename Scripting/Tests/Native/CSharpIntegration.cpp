@@ -204,6 +204,13 @@ int main(int argc, const char* argv[])
 		gameplayScene->OnUpdate(0.016f, true);
 		Require(gameplay->GetTransform()->GetScale().x == 1001, "Paused managed updates did not opt in.");
 		gameplayScene->Clear();
+		std::filesystem::create_directories(resourceFixture / "Config");
+		std::ofstream(resourceFixture / "Config" / "Input.lninput", std::ios::binary) << Vault::Seal(
+			R"({"actions":[{"name":"Probe Fire","deadzone":0.1,"bindings":[{"device":"mouse_button","code":0}]}]})");
+		const auto inputScene = MakeReference<Scene>();
+		const auto inputProbe = AddScript(inputScene, "Lion.Scripting.Tests.InputBindingProbe");
+		Require(inputProbe->GetTransform()->GetScale() == Vector2(5), "Input rebinding failed: " + CSharpRuntime::GetLastError());
+		inputScene->Clear();
 		SetResourceOverrideDirectory("");
 		const auto contactScene = MakeReference<Scene>();
 		const auto contact = AddScript(contactScene, "Lion.Scripting.Tests.ContactProbe");

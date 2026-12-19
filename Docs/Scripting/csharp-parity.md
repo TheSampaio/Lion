@@ -1,4 +1,4 @@
-# Native gameplay coverage — 0.47.0
+# Native gameplay coverage — 0.48.0
 
 The C# SDK forwards gameplay to Lion's existing native owners. It is not a second engine and does
 not expose raw Box2D IDs, GPU buffers or DLL pointers. This is gameplay coverage, not literal parity
@@ -19,7 +19,7 @@ with every public C++ header. The following surface is implemented; do not inven
 | ParticleComponent | ParticleEmitter burst/position; shared reflected texture, lifetime, motion, size and color configuration |
 | PostProcessingComponent | PostProcessing fade plus native reflected finishing-effect fields |
 | Button / CheckBox / ComboBox / ProgressBar / WidgetAnchor | Native click/hover/selection/value states, operations, style/configuration and screen anchoring |
-| Input | Cached named action strengths/press edges, pointer, raw key/mouse/gamepad values, last input family |
+| Input | Cached named action strengths/press edges, runtime binding edits, press capture for rebinding, map save/load/reset, pointer, raw key/mouse/gamepad values, last input family |
 | Asset / Filesystem / Vault | TextureAsset identity, source/font/particle asset fields, plain/sealed resource reads, project override and executable fallback |
 | Window / Application / Clock / Log | Standalone host settings, editor identity, quit, callback timestep, native verbosity-aware logging |
 
@@ -47,8 +47,10 @@ teleports the physics body; changing Transform alone does not replace simulation
 
 - Editor fields on managed scripts still support float/int/bool/string/Vector2, not arbitrary
   collections, enums or object references. Runtime C# may use normal .NET data structures.
-- Named action maps are authored in Mane/assets. Runtime rebinding/map serialization is not yet a
-  C# binding. Raw key tap follows native release semantics; action WasPressed is a press edge.
+- Named action maps are authored in Mane/assets. At runtime, InputAction.SetBindings replaces one
+  action's bindings, Input.TryGetPressedBinding captures the next press for a rebinding screen, and
+  SaveBindings/LoadBindings exchange the whole map as JSON the game persists itself; ResetBindings
+  restores the authored map. Raw key tap follows native release semantics; WasPressed is a press edge.
 - Contact-begin/end and trigger enter/exit are available. Only a trigger's owner hears its events,
   two triggers never detect each other, and contacts ended by shape/body destruction are not reported.
   Forces act on the next physics step only; apply continuous thrust every update. Overlap boxes are

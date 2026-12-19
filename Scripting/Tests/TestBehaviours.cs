@@ -393,3 +393,41 @@ public sealed class OverlapProbe : Behaviour
 		Transform.Scale = new Vector2(7);
 	}
 }
+
+/// <summary>Edits, persists, restores and resets the native action map without a window.</summary>
+public sealed class InputBindingProbe : Behaviour
+{
+	public override void OnAwake()
+	{
+		var jump = Input.Action("Probe Jump");
+		if (jump.BindingCount != 0) throw new Exception("An unmapped action reported bindings.");
+		var space = new InputBinding(InputDevice.Keyboard, 32);
+		var pad = new InputBinding(InputDevice.GamepadAxis, 1, -1, 0);
+		jump.SetBindings([space, pad], 0.3f);
+		if (jump.BindingCount != 2 || MathF.Abs(jump.Deadzone - 0.3f) > 1e-6f || jump.GetBinding(0) != space || jump.GetBinding(1) != pad)
+			throw new Exception("Bindings did not round trip.");
+		string saved = Input.SaveBindings();
+		if (!saved.Contains("Probe Jump")) throw new Exception("Saved bindings omitted the action.");
+		jump.SetBindings([]);
+		if (jump.BindingCount != 0 || MathF.Abs(jump.Deadzone - 0.3f) > 1e-6f) throw new Exception("Unbinding failed or lost the deadzone.");
+		Input.LoadBindings(saved);
+		if (jump.BindingCount != 2 || jump.GetBinding(1) != pad) throw new Exception("Loading saved bindings failed.");
+		Expect<InvalidOperationException>(() => Input.LoadBindings("not an action map"));
+		Expect<InvalidOperationException>(() => jump.SetBindings([space, new InputBinding(InputDevice.GamepadButton, 99)]));
+		if (jump.BindingCount != 2) throw new Exception("A rejected change modified the map.");
+		Expect<InvalidOperationException>(() => Input.TryGetPressedBinding(out _));
+		Input.ResetBindings();
+		var fire = Input.Action("Probe Fire");
+		if (jump.BindingCount != 0 || fire.BindingCount != 1 || fire.GetBinding(0) != new InputBinding(InputDevice.MouseButton, 0))
+			throw new Exception("Reset did not restore the authored map.");
+		Input.LoadBindings("""{"actions":[]}""");
+		Transform.Scale = new Vector2(5);
+	}
+
+	private static void Expect<T>(Action action) where T : Exception
+	{
+		try { action(); }
+		catch (T) { return; }
+		throw new Exception($"Expected {typeof(T).Name}.");
+	}
+}

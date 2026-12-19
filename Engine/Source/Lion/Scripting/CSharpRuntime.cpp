@@ -151,6 +151,7 @@ namespace Lion
 			std::vector<std::string> scriptNames;
 			std::unordered_map<std::string, std::vector<ScriptingDetail::ScriptField>> fieldDefaults;
 			std::vector<std::pair<uint64, Component*>> pendingComponentRemoval;
+			InputAction stagedAction;  // Built by consecutive binding calls, then committed as one action.
 			std::vector<Entity*> overlapEntities;  // Reused so per-frame overlap queries do not allocate.
 			std::vector<uint64> overlapTokens;
 		};
@@ -907,10 +908,69 @@ namespace Lion
 				return kSuccess;
 			});
 		}
+		const InputAction* FindMappedAction(const std::string& name)
+		{
+			for (const InputAction& candidate : Input::GetActionMap())
+				if (candidate.name == name) return &candidate;
+			return nullptr;
+		}
+
+		bool ReadBinding(const float32* values, InputBinding& binding)
+		{
+			for (int32 index = 0; index < 4; index++) if (!std::isfinite(values[index])) return false;
+			const int32 device = static_cast<int32>(values[0]), code = static_cast<int32>(values[1]), gamepad = static_cast<int32>(values[3]);
+			static constexpr int32 kLastCode[] = { GLFW_KEY_LAST, GLFW_MOUSE_BUTTON_LAST, GLFW_GAMEPAD_BUTTON_LAST, GLFW_GAMEPAD_AXIS_LAST };
+			if (device < 0 || device > 3 || code < 0 || code > kLastCode[device] || gamepad < -1 || gamepad > GLFW_JOYSTICK_LAST) return false;
+			binding = { static_cast<InputDevice>(device), code, values[2], gamepad };
+			return true;
+		}
+
+		void WriteBinding(const InputBinding& binding, float32* values)
+		{
+			values[0] = static_cast<float32>(binding.device); values[1] = static_cast<float32>(binding.code);
+			values[2] = binding.scale; values[3] = static_cast<float32>(binding.gamepad);
+		}
+
+		// Binding operations exchange four values: device, code, scale and gamepad.
+		int32 BindingQuery(uint64 handle, int32 operation, int32 index, float32* values)
+		{
+			const auto found = State().actions.find(handle);
+			if (found == State().actions.end()) return kInvalidLifetime;
+			const InputAction* action = FindMappedAction(found->second);
+			InputAction& staged = State().stagedAction;
+			if (operation == 9) { values[0] = action ? static_cast<float32>(action->bindings.size()) : 0.0f; values[1] = action ? action->deadzone : 0.2f; }
+			else if (operation == 10)
+			{
+				if (!action || index < 0 || static_cast<size_t>(index) >= action->bindings.size()) return kFailure;
+				WriteBinding(action->bindings[index], values);
+			}
+			else if (operation == 11)
+			{
+				if (!std::isfinite(values[0]) || values[0] < 0.0f || values[0] > 0.99f) return kFailure;
+				staged = { found->second, values[0], {} };
+			}
+			else if (operation == 12)
+			{
+				InputBinding binding;
+				if (staged.name != found->second || !ReadBinding(values, binding)) return kFailure;
+				staged.bindings.push_back(binding);
+			}
+			else if (operation == 13)
+			{
+				if (staged.name != found->second) return kFailure;
+				Input::SetAction(staged);
+				staged = {};
+			}
+			else return kFailure;
+			return kSuccess;
+		}
+
 		int32 InputQuery(uint64 action, int32 operation, int32 code, int32 gamepad, float32* values)
 		{
 			const int32 status = CheckRuntime();
 			if (status != kSuccess || !values) return status == kSuccess ? kFailure : status;
+			try { if (operation >= 9 && operation <= 13) return BindingQuery(action, operation, code, values); }
+			catch (...) { return kFailure; }
 			if (operation != 0 && operation != 2 && !Window::IsAvailable()) return kUnavailable;
 			if (operation == 0)
 			{
@@ -926,6 +986,13 @@ namespace Lion
 			else if (operation == 6 && code >= 0 && code <= GLFW_KEY_LAST) values[0] = Input::GetKeyPress(static_cast<KeyCode>(code));
 			else if (operation == 7 && code >= 0 && code <= GLFW_KEY_LAST) values[0] = Input::GetKeyTap(static_cast<KeyCode>(code));
 			else if (operation == 8 && code >= 0 && code <= GLFW_MOUSE_BUTTON_LAST) values[0] = Input::GetMouseButtonPress(code);
+			else if (operation == 14)
+			{
+				InputBinding binding;
+				const bool found = Input::GetPressedBinding(binding);
+				if (found) WriteBinding(binding, values + 1);
+				values[0] = found;
+			}
 			else return kFailure;
 			return kSuccess;
 		}
@@ -979,6 +1046,22 @@ namespace Lion
 					}
 					return kSuccess;
 				}
+				if (operation == 20)
+				{
+					const std::string map = Input::SerializeActionMap(Input::GetActionMap());
+					if (map.size() >= static_cast<size_t>(INT_MAX)) return kFailure;
+					*required = static_cast<int32>(map.size()) + 1;
+					if (text) { if (capacity < *required) return kFailure; std::memcpy(text, map.c_str(), *required); }
+					return kSuccess;
+				}
+				if (operation == 21)
+				{
+					std::vector<InputAction> actions;
+					if (!text || !Input::ParseActionMap(text, actions)) return kFailure;
+					Input::SetActionMap(actions);
+					return kSuccess;
+				}
+				if (operation == 22) return Input::LoadActionMap(ResolveResourcePath(Input::kDefaultActionMapFile)) ? kSuccess : kFailure;
 				if (!Window::IsAvailable()) return kUnavailable;
 				const bool mutating = operation == 2 || operation == 4 || operation == 5 || operation == 6 || operation == 7 || operation == 9 || operation == 11 || operation == 12;
 				if (mutating && Application::IsEditor()) return kUnavailable;
