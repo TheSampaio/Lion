@@ -43,6 +43,17 @@ namespace Lion
 		// Teleports the body to a world position, expressed in pixels.
 		LION_API void SetPosition(const glm::vec2& pixels);
 
+		// Pushes a dynamic body through its center of mass; static and kinematic bodies ignore both. A force
+		// (kilogram-pixels per second squared) acts during the next physics step only, so continuous thrust is
+		// applied every frame; an impulse (kilogram-pixels per second) changes velocity immediately. Both wake
+		// the body and do nothing before it exists.
+		LION_API void ApplyForce(const glm::vec2& force);
+		LION_API void ApplyImpulse(const glm::vec2& impulse);
+
+		// Mass in kilograms, derived by Box2D from the attached shapes' areas and densities. Zero for a
+		// static or kinematic body, or before the body exists.
+		LION_API float32 GetMass() const;
+
 		// Native Box2D handle, used by colliders to attach shapes.
 		b2BodyId GetBodyId() const { return mBodyId; }
 

@@ -27,6 +27,13 @@ public sealed class RigidBody2D : Component
 	public void Configure(BodyType type, bool fixedRotation = false) { Span<float> v = stackalloc float[10]; v[0] = (int)type; v[1] = fixedRotation ? 1 : 0; Command(14, v); }
 	/// <summary>Teleports the simulated body and its transform.</summary>
 	public void SetPosition(Vector2 position) { Span<float> v = stackalloc float[10]; v[0] = position.X; v[1] = position.Y; Command(12, v); }
+	/// <summary>Pushes a dynamic body through its center for the next physics step only, in kilogram-pixels per second squared.</summary>
+	/// <remarks>Apply continuous thrust every update. Static and kinematic bodies ignore forces.</remarks>
+	public void ApplyForce(Vector2 force) { Span<float> v = stackalloc float[10]; v[0] = force.X; v[1] = force.Y; Command(15, v); }
+	/// <summary>Changes a dynamic body's velocity immediately, in kilogram-pixels per second.</summary>
+	public void ApplyImpulse(Vector2 impulse) { Span<float> v = stackalloc float[10]; v[0] = impulse.X; v[1] = impulse.Y; Command(16, v); }
+	/// <summary>Kilograms derived from collider areas and densities; zero for static and kinematic bodies.</summary>
+	public float Mass { get { Span<float> v = stackalloc float[10]; Command(17, v); return v[0]; } }
 	/// <summary>The native configured body type.</summary>
 	public BodyType BodyType { get { Span<float> v = stackalloc float[10]; Command(13, v); return (BodyType)(int)v[0]; } }
 	/// <summary>Whether the configured body locks rotation.</summary>

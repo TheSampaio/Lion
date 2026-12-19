@@ -667,6 +667,9 @@ namespace Lion
 						case 14:
 							if (values[0] < 0 || values[0] > 2) return kFailure;
 							body->SetBodyType(static_cast<BodyType>(static_cast<int32>(values[0]))); body->SetFixedRotation(values[1] != 0); break;
+						case 15: body->ApplyForce({ values[0], values[1] }); break;
+						case 16: body->ApplyImpulse({ values[0], values[1] }); break;
+						case 17: values[0] = body->GetMass(); break;
 						default: return kFailure;
 					}
 					return kSuccess;

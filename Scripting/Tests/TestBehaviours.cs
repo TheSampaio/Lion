@@ -328,3 +328,31 @@ public sealed class ContactProbe : Behaviour
 	public override void OnTriggerExit(Entity other) => _exits++;
 	public override void OnDestroy() { if (_enters != 0 || _exits != 0) throw new Exception("A visitor received trigger events."); }
 }
+
+/// <summary>Checks impulse and per-step force against the body's derived mass without gravity.</summary>
+public sealed class ForceProbe : Behaviour
+{
+	private RigidBody2D _body = null!;
+	private int _updates;
+	public override void OnAwake()
+	{
+		var scene = Entity.Scene;
+		scene.Gravity = Vector2.Zero;
+		_body = Entity.AddComponent<RigidBody2D>(body => body.Configure(BodyType.Dynamic, true));
+		Entity.AddComponent<BoxCollider2D>(box => box.Configure(new Vector2(20), density: 2));
+		// 20 px = 0.2 m, so a 0.04 m^2 box at density 2 weighs 0.08 kg.
+		if (MathF.Abs(_body.Mass - 0.08f) > 0.001f) throw new Exception($"Unexpected body mass {_body.Mass}.");
+		_body.ApplyImpulse(new Vector2(_body.Mass * 50, 0));
+		if (MathF.Abs(_body.LinearVelocity.X - 50) > 0.01f) throw new Exception("Impulse did not change velocity immediately.");
+		var wall = scene.CreateEntity("Force Static");
+		var fixedBody = wall.AddComponent<RigidBody2D>(body => body.Configure(BodyType.Static));
+		fixedBody.ApplyImpulse(new Vector2(1000, 0));
+		if (fixedBody.Mass != 0 || fixedBody.LinearVelocity != Vector2.Zero) throw new Exception("A static body responded to an impulse.");
+	}
+	public override void OnUpdate(float deltaTime)
+	{
+		// Sixty steps of 600 px/s^2 add 600 px/s upward.
+		if (++_updates <= 60) _body.ApplyForce(new Vector2(0, _body.Mass * 600));
+		Transform.Scale = _body.LinearVelocity;
+	}
+}

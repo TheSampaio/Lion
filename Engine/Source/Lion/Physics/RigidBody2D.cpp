@@ -150,6 +150,23 @@ namespace Lion
 			b2Body_SetAwake(mBodyId, true);
 	}
 
+	void RigidBody2D::ApplyForce(const glm::vec2& force)
+	{
+		if (mHasBody)
+			b2Body_ApplyForceToCenter(mBodyId, { force.x * PhysicsWorld::MetersPerPixel, force.y * PhysicsWorld::MetersPerPixel }, true);
+	}
+
+	void RigidBody2D::ApplyImpulse(const glm::vec2& impulse)
+	{
+		if (mHasBody)
+			b2Body_ApplyLinearImpulseToCenter(mBodyId, { impulse.x * PhysicsWorld::MetersPerPixel, impulse.y * PhysicsWorld::MetersPerPixel }, true);
+	}
+
+	float32 RigidBody2D::GetMass() const
+	{
+		return mHasBody ? b2Body_GetMass(mBodyId) : 0.0f;
+	}
+
 	void RigidBody2D::SyncTransform()
 	{
 		if (!mHasBody)

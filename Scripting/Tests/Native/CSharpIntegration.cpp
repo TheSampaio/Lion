@@ -212,6 +212,14 @@ int main(int argc, const char* argv[])
 		Require(contacts.x == 11, "Trigger enter/exit were not reported once each (enter+exit*10 = " + std::to_string(contacts.x) + ").");
 		Require(contacts.y == 11, "Collision begin/end were not reported once each (begin+end*10 = " + std::to_string(contacts.y) + ").");
 		contactScene->Clear();
+		const auto forceScene = MakeReference<Scene>();
+		const auto force = AddScript(forceScene, "Lion.Scripting.Tests.ForceProbe");
+		Require(force->GetComponent<RigidBody2D>() != nullptr, "Force probe setup failed: " + CSharpRuntime::GetLastError());
+		for (int32 index = 0; index < 90; index++) forceScene->OnUpdate(1.0f / 60.0f);
+		const Vector2 velocity = force->GetTransform()->GetScale();
+		Require(std::abs(velocity.x - 50) < 0.5f && std::abs(velocity.y - 600) < 15,
+			"Force/impulse response was wrong: (" + std::to_string(velocity.x) + ", " + std::to_string(velocity.y) + ").");
+		forceScene->Clear();
 		Require(CSharpRuntime::GetLastError().find("visitor received") == std::string::npos, "A trigger visitor heard trigger events.");
 		Reference<Entity> probe = AddScript(scene, "Lion.Scripting.Tests.LifecycleProbe");
 		Require(probe->GetTransform()->GetPosition() == Vector2(1, 2), CSharpRuntime::GetLastError());
