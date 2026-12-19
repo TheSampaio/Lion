@@ -330,6 +330,11 @@ int main(int argc, const char* argv[])
 		Require(CSharpRuntime::LoadAssembly(argv[3], error), error);
 		Require(CSharpRuntime::LoadAssembly(argv[4], error), error);
 		Reference<Scene> reloaded = MakeReference<Scene>();
+		Reference<Entity> reclamation = AddScript(reloaded, "Lion.Scripting.Tests.ReclamationProbe");
+		// Examples and tests unloaded at shutdown, plus the conflicting and invalid discovery attempts.
+		const Vector2 contexts = reclamation->GetTransform()->GetScale();
+		Require(contexts.y >= 4 && contexts.x == 0, "Unloaded game contexts were not reclaimed: "
+			+ std::to_string(contexts.x) + " of " + std::to_string(contexts.y) + " still alive.");
 		Reference<Entity> staleAcrossRestart = AddScript(reloaded, "Lion.Scripting.Tests.LifetimeObserver");
 		Require(staleAcrossRestart->GetTransform()->GetRotation() == 77, "Runtime restart revived an invalid Entity.");
 		Reference<Entity> mover = AddScript(reloaded, "Lion.Scripting.Examples.Mover");

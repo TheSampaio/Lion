@@ -60,6 +60,9 @@ internal static unsafe class ScriptRuntime
 	private static readonly Dictionary<string, ScriptType> Factories = new(StringComparer.Ordinal);
 	private static readonly Dictionary<ulong, Instance> Instances = [];
 	private static readonly Dictionary<string, GameContext> Contexts = new(StringComparer.OrdinalIgnoreCase);
+	// Unload only requests collection; these let verification prove that nothing still roots a game.
+	private static readonly List<WeakReference> UnloadedContexts = [];
+	internal static int UnloadedContextTotal { get; private set; }
 	private static ulong _nextInstance;
 	internal static T? GetBehaviour<T>(ulong id) where T : Behaviour => Instances.TryGetValue(id, out var instance) ? instance.Behaviour as T : null;
 
@@ -147,7 +150,7 @@ internal static unsafe class ScriptRuntime
 			pending = null;
 			return 0;
 		}
-		catch (Exception exception) { pending?.Unload(); return Report(0, "Assembly discovery", exception); }
+		catch (Exception exception) { Unload(pending); return Report(0, "Assembly discovery", exception); }
 	}
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -349,11 +352,33 @@ internal static unsafe class ScriptRuntime
 			bool failed = false;
 			foreach (ulong id in Instances.Keys.ToArray()) { failed |= DestroyInstance(id) != 0; }
 			Factories.Clear();
-			foreach (var context in Contexts.Values) { context.Unload(); }
+			foreach (var context in Contexts.Values) { Unload(context); }
 			Contexts.Clear();
 			return failed ? 1 : 0;
 		}
 		catch (Exception exception) { return Report(0, "Runtime shutdown", exception); }
+	}
+
+	private static void Unload(GameContext? context)
+	{
+		if (context == null) return;
+		context.Unload();
+		UnloadedContexts.Add(new WeakReference(context));
+		UnloadedContextTotal++;
+	}
+
+	/// <summary>Collects until every unloaded game context is reclaimed or the attempts run out.</summary>
+	/// <returns>How many unloaded contexts something still keeps alive.</returns>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static int CountLiveUnloadedContexts(int attempts = 10)
+	{
+		for (int attempt = 0; attempt < attempts && UnloadedContexts.Count > 0; attempt++)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			UnloadedContexts.RemoveAll(context => !context.IsAlive);
+		}
+		return UnloadedContexts.Count;
 	}
 
 	private static int Report(ulong entity, string callback, Exception exception)

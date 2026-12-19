@@ -59,8 +59,8 @@ teleports the physics body; changing Transform alone does not replace simulation
   music that must end on a scene transition. File persistence uses .NET in the user's data directory.
 - Core rendering backend objects, native entry-point/layer ownership, editor documents and OS shell
   services are engine/tool responsibilities, not unsafe handles exposed to client scripts.
-- Reload reconstructs the scene; state-preserving gameplay reload and proven collectible-context
-  reclamation remain separate work. All Lion operations require the engine thread.
+- Reload reconstructs the scene, and unloaded game contexts are verified to be collected;
+  state-preserving gameplay reload remains separate work. All Lion operations require the engine thread.
 
 Aster Circuit is the executable proof of the covered path. A commercial release still needs human
 playtesting, accessibility/controller QA, art/audio refinement and clean-machine distribution checks.

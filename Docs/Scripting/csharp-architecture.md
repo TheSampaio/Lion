@@ -142,8 +142,11 @@ so a loaded assembly does not prevent recompilation. A successful Compile clears
 instances, registry entries and metadata before loading the new catalog and reconstructing the scene.
 Compiler failures keep the live build; invalid new metadata restores the previous private catalog
 for the same project when available. This is an explicit scene-reconstructing reload, not in-place
-hot reload. Verified collection and state-preserving gameplay hot reload are future work: an
-AssemblyLoadContext is not a sandbox, and its Unload call alone does not prove collection.
+hot reload. Unload alone does not prove collection, so the SDK keeps a weak reference to every
+unloaded game context and the integration runner, in a later session, forces bounded collections and
+requires all of them to be reclaimed. That proves the SDK and host retain no game types; a game can
+still root itself from outside, for example through a static event on a process-wide .NET type or a
+thread it left running. An AssemblyLoadContext is not a sandbox.
 
 Discovery caches constructors and overridden-callback masks. Native adapters skip unimplemented
 callbacks before crossing into managed code. Entity attachment creates one cached Transform wrapper;
@@ -215,4 +218,6 @@ queries and execution of exported scripts with app-local framework-path assertio
 is under `Scripting/Tests/EditorProject`; run `Scripts/VerifyCSharpEditor.ps1` to create a Build-local copy.
 The fourth increment verifies dynamic native traits and managed behaviours, deferred removal,
 initializer rollback, hierarchy/world transforms, physical contacts/raycast, widget state and render
-callbacks. Proven assembly collection and the explicit coverage gaps remain subsequent work.
+callbacks. Later increments verify contact-end/trigger events, forces, overlap queries, runtime input
+rebinding (including a live key capture in the exported player), enum fields and reclamation of
+every unloaded game context.

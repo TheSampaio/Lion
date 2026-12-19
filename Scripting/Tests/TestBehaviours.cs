@@ -440,3 +440,17 @@ public sealed class ChoiceProbe : Behaviour
 	[Editable] public ProbeMode Mode = ProbeMode.Fast;
 	public override void OnAwake() => Transform.Scale = new Vector2((int)Mode + 1);
 }
+
+/// <summary>Proves the previous session's collectible game contexts were reclaimed after shutdown.</summary>
+public sealed class ReclamationProbe : Behaviour
+{
+	public override void OnAwake()
+	{
+		// Verification-only access to the SDK's private bookkeeping; games have no reason to call this.
+		const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+		var runtime = typeof(Behaviour).Assembly.GetType("Lion.Engine.Internal.ScriptRuntime", true)!;
+		int alive = (int)runtime.GetMethod("CountLiveUnloadedContexts", flags)!.Invoke(null, [10])!;
+		int total = (int)runtime.GetProperty("UnloadedContextTotal", flags)!.GetValue(null)!;
+		Transform.Scale = new Vector2(alive, total);
+	}
+}
