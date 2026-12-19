@@ -62,31 +62,86 @@ namespace Lion
 			body->SyncTransform();
 	}
 
+	// Queries see every collider category; 'layers' picks which categories count.
+	static b2QueryFilter LayerFilter(uint32 layers)
+	{
+		return { UINT64_MAX, static_cast<uint64_t>(layers) };
+	}
+
+	static bool IsFinite(const glm::vec2& value)
+	{
+		return std::isfinite(value.x) && std::isfinite(value.y);
+	}
+
+	static b2Vec2 ToMeters(const glm::vec2& pixels)
+	{
+		return { pixels.x * PhysicsWorld::MetersPerPixel, pixels.y * PhysicsWorld::MetersPerPixel };
+	}
+
+	// A box proxy in world meters, centered and rotated by 'degrees'.
+	static b2ShapeProxy BoxProxy(const glm::vec2& center, const glm::vec2& size, float32 degrees)
+	{
+		const glm::vec2 half = size * 0.5f * PhysicsWorld::MetersPerPixel;
+		const b2Vec2 corners[] = { { -half.x, -half.y }, { half.x, -half.y }, { half.x, half.y }, { -half.x, half.y } };
+		return b2MakeOffsetProxy(corners, 4, 0.0f, ToMeters(center), b2MakeRot(glm::radians(degrees)));
+	}
+
+	struct ClosestHit
+	{
+		PhysicsRaycastHit& hit;
+		const Entity* ignore;
+		bool found = false;
+	};
+
+	// Keeps the closest hit on an active entity; returning the fraction clips the cast there, -1 skips a shape.
+	static float ReportClosest(b2ShapeId shape, b2Vec2 point, b2Vec2 normal, float fraction, void* user)
+	{
+		auto& context = *static_cast<ClosestHit*>(user);
+		auto* entity = static_cast<Entity*>(b2Body_GetUserData(b2Shape_GetBody(shape)));
+		if (!entity || entity == context.ignore || !entity->IsActive()) return -1.0f;
+		context.hit = { entity, { point.x * PhysicsWorld::PixelsPerMeter, point.y * PhysicsWorld::PixelsPerMeter }, { normal.x, normal.y }, fraction };
+		context.found = true;
+		return fraction;
+	}
+
 	bool PhysicsWorld::Raycast(const glm::vec2& origin, const glm::vec2& translation,
-		PhysicsRaycastHit& hit, const Entity* ignore) const
+		PhysicsRaycastHit& hit, const Entity* ignore, uint32 layers) const
 	{
 		hit = {};
-		if (!std::isfinite(origin.x) || !std::isfinite(origin.y)
-			|| !std::isfinite(translation.x) || !std::isfinite(translation.y)) return false;
-		struct Context { PhysicsRaycastHit& hit; const Entity* ignore; bool found = false; } context{ hit, ignore };
-		b2World_CastRay(mWorldId, { origin.x * MetersPerPixel, origin.y * MetersPerPixel },
-			{ translation.x * MetersPerPixel, translation.y * MetersPerPixel }, b2DefaultQueryFilter(),
-			[](b2ShapeId shape, b2Vec2 point, b2Vec2 normal, float fraction, void* user)
-			{
-				auto& context = *static_cast<Context*>(user);
-				auto* entity = static_cast<Entity*>(b2Body_GetUserData(b2Shape_GetBody(shape)));
-				if (!entity || entity == context.ignore || !entity->IsActive()) return -1.0f;
-				context.hit = { entity, { point.x * PixelsPerMeter, point.y * PixelsPerMeter }, { normal.x, normal.y }, fraction };
-				context.found = true;
-				return fraction;
-			}, &context);
+		if (!IsFinite(origin) || !IsFinite(translation)) return false;
+		ClosestHit context{ hit, ignore };
+		b2World_CastRay(mWorldId, ToMeters(origin), ToMeters(translation), LayerFilter(layers), ReportClosest, &context);
 		return context.found;
 	}
 
-	static int32 Overlap(b2WorldId world, const b2ShapeProxy& proxy, std::vector<Entity*>& results, const Entity* ignore)
+	bool PhysicsWorld::CastBox(const glm::vec2& center, const glm::vec2& size, float32 degrees, const glm::vec2& translation,
+		PhysicsRaycastHit& hit, const Entity* ignore, uint32 layers) const
+	{
+		hit = {};
+		if (!IsFinite(center) || !IsFinite(size) || !IsFinite(translation) || !std::isfinite(degrees)
+			|| size.x <= 0.0f || size.y <= 0.0f) return false;
+		const b2ShapeProxy proxy = BoxProxy(center, size, degrees);
+		ClosestHit context{ hit, ignore };
+		b2World_CastShape(mWorldId, &proxy, ToMeters(translation), LayerFilter(layers), ReportClosest, &context);
+		return context.found;
+	}
+
+	bool PhysicsWorld::CastCircle(const glm::vec2& center, float32 radius, const glm::vec2& translation,
+		PhysicsRaycastHit& hit, const Entity* ignore, uint32 layers) const
+	{
+		hit = {};
+		if (!IsFinite(center) || !IsFinite(translation) || !std::isfinite(radius) || radius <= 0.0f) return false;
+		const b2Vec2 point = ToMeters(center);
+		const b2ShapeProxy proxy = b2MakeProxy(&point, 1, radius * MetersPerPixel);
+		ClosestHit context{ hit, ignore };
+		b2World_CastShape(mWorldId, &proxy, ToMeters(translation), LayerFilter(layers), ReportClosest, &context);
+		return context.found;
+	}
+
+	static int32 Overlap(b2WorldId world, const b2ShapeProxy& proxy, std::vector<Entity*>& results, const Entity* ignore, uint32 layers)
 	{
 		struct Context { std::vector<Entity*>& results; const Entity* ignore; } context{ results, ignore };
-		b2World_OverlapShape(world, &proxy, b2DefaultQueryFilter(), [](b2ShapeId shape, void* user)
+		b2World_OverlapShape(world, &proxy, LayerFilter(layers), [](b2ShapeId shape, void* user)
 		{
 			auto& context = *static_cast<Context*>(user);
 			auto* entity = static_cast<Entity*>(b2Body_GetUserData(b2Shape_GetBody(shape)));
@@ -100,23 +155,37 @@ namespace Lion
 	}
 
 	int32 PhysicsWorld::OverlapBox(const glm::vec2& center, const glm::vec2& size,
-		std::vector<Entity*>& results, const Entity* ignore) const
+		std::vector<Entity*>& results, const Entity* ignore, uint32 layers) const
+	{
+		return OverlapBox(center, size, 0.0f, results, ignore, layers);
+	}
+
+	int32 PhysicsWorld::OverlapBox(const glm::vec2& center, const glm::vec2& size, float32 degrees,
+		std::vector<Entity*>& results, const Entity* ignore, uint32 layers) const
 	{
 		results.clear();
-		if (!std::isfinite(center.x) || !std::isfinite(center.y) || !std::isfinite(size.x) || !std::isfinite(size.y)
-			|| size.x <= 0.0f || size.y <= 0.0f) return 0;
-		const glm::vec2 minimum = (center - size * 0.5f) * MetersPerPixel, maximum = (center + size * 0.5f) * MetersPerPixel;
-		const b2Vec2 corners[] = { { minimum.x, minimum.y }, { maximum.x, minimum.y }, { maximum.x, maximum.y }, { minimum.x, maximum.y } };
-		return Overlap(mWorldId, b2MakeProxy(corners, 4, 0.0f), results, ignore);
+		if (!IsFinite(center) || !IsFinite(size) || !std::isfinite(degrees) || size.x <= 0.0f || size.y <= 0.0f) return 0;
+		return Overlap(mWorldId, BoxProxy(center, size, degrees), results, ignore, layers);
 	}
 
 	int32 PhysicsWorld::OverlapCircle(const glm::vec2& center, float32 radius,
-		std::vector<Entity*>& results, const Entity* ignore) const
+		std::vector<Entity*>& results, const Entity* ignore, uint32 layers) const
 	{
 		results.clear();
-		if (!std::isfinite(center.x) || !std::isfinite(center.y) || !std::isfinite(radius) || radius <= 0.0f) return 0;
-		const b2Vec2 point = { center.x * MetersPerPixel, center.y * MetersPerPixel };
-		return Overlap(mWorldId, b2MakeProxy(&point, 1, radius * MetersPerPixel), results, ignore);
+		if (!IsFinite(center) || !std::isfinite(radius) || radius <= 0.0f) return 0;
+		const b2Vec2 point = ToMeters(center);
+		return Overlap(mWorldId, b2MakeProxy(&point, 1, radius * MetersPerPixel), results, ignore, layers);
+	}
+
+	void PhysicsWorld::SetShapeLayers(b2ShapeId shape, int32 layer, uint32 collidesWith)
+	{
+		if (!b2Shape_IsValid(shape))
+			return;
+
+		b2Filter filter = b2Shape_GetFilter(shape);
+		filter.categoryBits = uint64_t(1) << std::clamp(layer, 0, LayerCount - 1);
+		filter.maskBits = collidesWith;
+		b2Shape_SetFilter(shape, filter);
 	}
 
 	void PhysicsWorld::Register(RigidBody2D* body)

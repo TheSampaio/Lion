@@ -34,6 +34,13 @@ namespace Lion
 		float32 GetRestitution() const { return mRestitution; }
 		bool IsTrigger() const { return mTrigger; }
 
+		// Collision layer (0-31) of this shape, and the layers it collides with. Two shapes touch only when
+		// each one's layer is in the other's mask; queries filter on layer alone. Both apply live.
+		int32 GetLayer() const { return mLayer; }
+		uint32 GetCollidesWith() const { return mCollidesWith; }
+		LION_API void SetLayer(int32 layer);
+		LION_API void SetCollidesWith(uint32 layers);
+
 		// Configuration mutators (used by the editor Inspector; applied when the shape is created).
 		void SetWidth(float32 value) { mWidth = value; }
 		void SetHeight(float32 value) { mHeight = value; }
@@ -52,6 +59,8 @@ namespace Lion
 		float32 mFriction;
 		float32 mRestitution;
 		bool mTrigger;
+		int32 mLayer = 0;
+		uint32 mCollidesWith = 0xFFFFFFFFu;
 
 		b2ShapeId mShapeId{};
 	};

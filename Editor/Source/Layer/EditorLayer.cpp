@@ -13,6 +13,8 @@
 #include "../ModuleSymbols.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -5905,7 +5907,7 @@ bool EditorLayer::DrawComponentHeader(const char8* icon, const char8* name, int 
 }
 
 template<typename T>
-void EditorLayer::DrawColliderTriggerProperty(const T* collider)
+void EditorLayer::DrawColliderFilterProperties(const T* collider)
 {
 	bool trigger = collider->IsTrigger();
 	PropertyLabel("Trigger");
@@ -5920,6 +5922,71 @@ void EditorLayer::DrawColliderTriggerProperty(const T* collider)
 	{
 		RecordSnapshot();
 		ApplyToSelection<T>([](T* target) { target->SetTrigger(false); });
+	}
+
+	static const auto layerNames = []
+	{
+		std::array<std::string, PhysicsWorld::LayerCount> names;
+		for (int32 layer = 0; layer < PhysicsWorld::LayerCount; layer++) names[layer] = "Layer " + std::to_string(layer);
+		return names;
+	}();
+	static const auto layerItems = []
+	{
+		std::array<const char8*, PhysicsWorld::LayerCount> items;
+		for (int32 layer = 0; layer < PhysicsWorld::LayerCount; layer++) items[layer] = layerNames[layer].c_str();
+		return items;
+	}();
+
+	int32 layer = collider->GetLayer();
+	PropertyLabel("Layer");
+	if (CompactCombo("##layer", layer, layerItems.data(), PhysicsWorld::LayerCount))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([&](T* target) { target->SetLayer(layer); });
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##resetLayer", layer != 0))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([](T* target) { target->SetLayer(0); });
+	}
+
+	// The mask previews as a word at either extreme, as the one layer it holds, or as a count.
+	const uint32 mask = collider->GetCollidesWith();
+	const int32 count = std::popcount(mask);
+	std::string preview = mask == PhysicsWorld::AllLayers ? "Everything" : mask == 0 ? "Nothing"
+		: count == 1 ? layerNames[std::countr_zero(mask)] : std::to_string(count) + " layers";
+
+	PropertyLabel("Collides With");
+	if (BeginCompactCombo("##collidesWith", preview.c_str()))
+	{
+		std::optional<uint32> chosen;
+		if (ImGui::Selectable("Everything", mask == PhysicsWorld::AllLayers, ImGuiSelectableFlags_DontClosePopups)) chosen = PhysicsWorld::AllLayers;
+		if (ImGui::Selectable("Nothing", mask == 0, ImGuiSelectableFlags_DontClosePopups)) chosen = 0u;
+		ImGui::Separator();
+
+		for (int32 bit = 0; bit < PhysicsWorld::LayerCount; bit++)
+		{
+			bool included = (mask & (1u << bit)) != 0;
+			if (ImGui::Checkbox(layerNames[bit].c_str(), &included))
+				chosen = included ? (mask | (1u << bit)) : (mask & ~(1u << bit));
+		}
+
+		ImGui::EndCombo();
+
+		if (chosen && *chosen != mask)
+		{
+			RecordSnapshot();
+			ApplyToSelection<T>([&](T* target) { target->SetCollidesWith(*chosen); });
+		}
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##resetCollidesWith", mask != PhysicsWorld::AllLayers))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([](T* target) { target->SetCollidesWith(PhysicsWorld::AllLayers); });
 	}
 }
 
@@ -6926,7 +6993,7 @@ void EditorLayer::DrawProperties()
 
 				float32 restitution = collider->GetRestitution();
 				if (DrawFloatProperty("Restitution", restitution, 0.01f, 0.0f, 1.0f, 0.0f)) ApplyToSelection<BoxCollider2D>([&](BoxCollider2D* target) { target->SetRestitution(restitution); });
-				DrawColliderTriggerProperty(collider);
+				DrawColliderFilterProperties(collider);
 			}
 		}
 		else if (CircleCollider2D* collider = dynamic_cast<CircleCollider2D*>(component))
@@ -6945,7 +7012,7 @@ void EditorLayer::DrawProperties()
 
 				float32 restitution = collider->GetRestitution();
 				if (DrawFloatProperty("Restitution", restitution, 0.01f, 0.0f, 1.0f, 0.0f)) ApplyToSelection<CircleCollider2D>([&](CircleCollider2D* target) { target->SetRestitution(restitution); });
-				DrawColliderTriggerProperty(collider);
+				DrawColliderFilterProperties(collider);
 			}
 		}
 		else

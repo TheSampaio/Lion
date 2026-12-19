@@ -25,6 +25,10 @@ namespace Lion
 		static constexpr float32 PixelsPerMeter = 100.0f;
 		static constexpr float32 MetersPerPixel = 1.0f / PixelsPerMeter;
 
+		// Collision layers are bits of a 32-bit mask; a query passing AllLayers sees every collider.
+		static constexpr int32 LayerCount = 32;
+		static constexpr uint32 AllLayers = 0xFFFFFFFFu;
+
 		explicit LION_API PhysicsWorld(const glm::vec2& gravity = { 0.0f, -9.81f });
 		LION_API ~PhysicsWorld();
 
@@ -37,17 +41,34 @@ namespace Lion
 		// Returns the current world gravity, in meters per second squared.
 		LION_API glm::vec2 GetGravity() const;
 
-		// Casts a world-pixel segment, optionally excluding the caller's own body.
-		LION_API bool Raycast(const glm::vec2& origin, const glm::vec2& translation,
-			PhysicsRaycastHit& hit, const Entity* ignore = nullptr) const;
+		// Every query sees colliders, triggers included, on the 'layers' given, and skips inactive entities
+		// and 'ignore'.
 
-		// Collects the active entities whose colliders (triggers included) overlap an axis-aligned world-pixel
-		// box or a circle, each entity once, optionally excluding 'ignore'. Clears 'results' first and keeps
-		// its capacity, so a caller reusing one buffer does not allocate per query. Returns the count found.
+		// Casts a world-pixel segment and reports the closest hit.
+		LION_API bool Raycast(const glm::vec2& origin, const glm::vec2& translation,
+			PhysicsRaycastHit& hit, const Entity* ignore = nullptr, uint32 layers = AllLayers) const;
+
+		// Sweeps a box rotated by 'degrees', or a circle, along 'translation' and reports the closest hit:
+		// the contact point on the shape hit, its normal, and the fraction of the translation travelled.
+		// A shape already overlapping at the start is hit at fraction zero.
+		LION_API bool CastBox(const glm::vec2& center, const glm::vec2& size, float32 degrees, const glm::vec2& translation,
+			PhysicsRaycastHit& hit, const Entity* ignore = nullptr, uint32 layers = AllLayers) const;
+		LION_API bool CastCircle(const glm::vec2& center, float32 radius, const glm::vec2& translation,
+			PhysicsRaycastHit& hit, const Entity* ignore = nullptr, uint32 layers = AllLayers) const;
+
+		// Collects the entities overlapping a world-pixel box, optionally rotated by 'degrees', or a circle,
+		// each entity once. Clears 'results' first and keeps its capacity, so a caller reusing one buffer
+		// does not allocate per query. Returns the count found.
 		LION_API int32 OverlapBox(const glm::vec2& center, const glm::vec2& size,
-			std::vector<Entity*>& results, const Entity* ignore = nullptr) const;
+			std::vector<Entity*>& results, const Entity* ignore = nullptr, uint32 layers = AllLayers) const;
+		LION_API int32 OverlapBox(const glm::vec2& center, const glm::vec2& size, float32 degrees,
+			std::vector<Entity*>& results, const Entity* ignore = nullptr, uint32 layers = AllLayers) const;
 		LION_API int32 OverlapCircle(const glm::vec2& center, float32 radius,
-			std::vector<Entity*>& results, const Entity* ignore = nullptr) const;
+			std::vector<Entity*>& results, const Entity* ignore = nullptr, uint32 layers = AllLayers) const;
+
+		// Puts a shape on 'layer' (0-31) and lets it collide with the 'collidesWith' layers; invalid shapes
+		// are ignored, so colliders call it whether or not their shape exists yet.
+		static void SetShapeLayers(b2ShapeId shape, int32 layer, uint32 collidesWith);
 
 		// Advances the simulation, syncs transforms and dispatches collisions.
 		void Step(float32 deltaTime);

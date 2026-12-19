@@ -268,6 +268,28 @@ int main(int argc, const char* argv[])
 		for (int32 index = 0; index < 60; index++) releaseScene->OnUpdate(1.0f / 60.0f);
 		Require(release->GetTransform()->GetScale() == Vector2(60), "Destruction endings failed: " + CSharpRuntime::GetLastError());
 		releaseScene->Clear();
+		const auto layerScene = MakeReference<Scene>();
+		const auto layered = AddScript(layerScene, "Lion.Scripting.Tests.LayerProbe");
+		for (int32 index = 0; index < 90; index++) layerScene->OnUpdate(1.0f / 60.0f);
+		Require(layered->GetTransform()->GetScale() == Vector2(9), "Layers, filters or casts failed: " + CSharpRuntime::GetLastError());
+		layerScene->Clear();
+		{
+			const auto saved = MakeReference<Scene>();
+			const auto entity = MakeReference<Entity>();
+			entity->AddComponent<RigidBody2D>(BodyType::Static);
+			auto* collider = entity->AddComponent<CircleCollider2D>(4.0f);
+			collider->SetLayer(3);
+			collider->SetCollidesWith(0x80000005u);
+			saved->Add(entity);
+			const std::string text = SceneSerializer::SerializeToString(saved);
+			const auto loaded = MakeReference<Scene>();
+			Require(SceneSerializer::DeserializeFromString(loaded, text), "Layered collider scene did not load.");
+			const auto* restored = loaded->GetEntities().front()->GetComponent<CircleCollider2D>();
+			Require(restored && restored->GetLayer() == 3 && restored->GetCollidesWith() == 0x80000005u,
+				"Collider layer or mask did not survive serialization: " + text);
+			saved->Clear();
+			loaded->Clear();
+		}
 		const auto forceScene = MakeReference<Scene>();
 		const auto force = AddScript(forceScene, "Lion.Scripting.Tests.ForceProbe");
 		Require(force->GetComponent<RigidBody2D>() != nullptr, "Force probe setup failed: " + CSharpRuntime::GetLastError());

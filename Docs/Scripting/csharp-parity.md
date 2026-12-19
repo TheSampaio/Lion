@@ -1,4 +1,4 @@
-# Native gameplay coverage — 0.51.0
+# Native gameplay coverage — 0.52.0
 
 The C# SDK forwards gameplay to Lion's existing native owners. It is not a second engine and does
 not expose raw Box2D IDs, GPU buffers or DLL pointers. This is gameplay coverage, not literal parity
@@ -10,8 +10,8 @@ with every public C++ header. The following surface is implemented; do not inven
 | Entity / Transform | Lifetime validation, name/enabled/visible/active, hierarchy, world/local transform, scene order, deferred Destroy |
 | Component registry | Add/Get/Has/Remove native traits; Add/Get/Remove registered Behaviours; configure-before-Awake |
 | RigidBody2D | Body type/fixed-rotation initial configuration, velocity, teleport, center force/impulse and derived mass |
-| BoxCollider2D / CircleCollider2D | Dimensions, density/friction/restitution, trigger flag, configure/refresh, shape destruction on removal |
-| PhysicsWorld | Closest-hit pixel-space raycast, optional ignored owner; allocation-free normal-only query; box/circle overlap into a caller span, allocation-free when only counting; native contact-begin/end and trigger enter/exit callbacks |
+| BoxCollider2D / CircleCollider2D | Dimensions, density/friction/restitution, trigger flag, collision layer (0-31) and collides-with mask applied live, configure/refresh, shape destruction on removal |
+| PhysicsWorld | Closest-hit pixel-space raycast, rotated box and circle shape casts, optional ignored owner and layer mask on every query; allocation-free normal-only query; rotated box/circle overlap into a caller span, allocation-free when only counting; native contact-begin/end and trigger enter/exit callbacks |
 | SpriteRenderer / Sprite | Resource texture, draw order, flips, normalized UV region, pixel display size, RGB modulation |
 | TextRenderer | UTF-8 text, copy style, native bitmap-font/configuration fields |
 | Camera2D | Zoom, resolved view, offset, limits and smoothing through shared reflection |
@@ -54,8 +54,8 @@ teleports the physics body; changing Transform alone does not replace simulation
 - Contact-begin/end and trigger enter/exit are available. Only a trigger's owner hears its events and
   two triggers hear each other. Destroying a collider, body or entity ends its contacts and overlaps for
   the survivors; the departing entity is still readable in that callback and hears nothing itself.
-  Forces act on the next physics step only; apply continuous thrust every update. Overlap boxes are
-  axis-aligned; rotated shape casts and query filters are not exposed.
+  Forces act on the next physics step only; apply continuous thrust every update. Two colliders touch
+  only when each one's layer is in the other's mask; queries filter on the collider's layer alone.
 - Explicit mixer voices are process-level and must be stopped. Prefer scene-owned AudioPlayer for
   music that must end on a scene transition. File persistence uses .NET in the user's data directory.
 - Core rendering backend objects, native entry-point/layer ownership, editor documents and OS shell

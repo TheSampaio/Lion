@@ -63,7 +63,7 @@ without a managed runtime. Native hosting declarations are private, limited to t
 x64 ABI, and must be checked against the SDK headers when extending the host.
 
 The permanent SDK bootstrap returns unmanaged function pointers and accepts a size/version-tagged
-native function table. Both sides validate the entire v7 table before binding (240-byte native table,
+native function table. Both sides validate the entire v8 table before binding (240-byte native table,
 104-byte managed table on Windows x64). Calls use fixed-width
 values, UTF-8 at setup/error boundaries, status codes, and plain sequential structs. No STL, GLM,
 JSON, object references, exceptions, or allocator ownership cross this boundary.

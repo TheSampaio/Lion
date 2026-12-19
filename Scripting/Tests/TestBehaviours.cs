@@ -467,6 +467,77 @@ public sealed class OverlapProbe : Behaviour
 	}
 }
 
+/// <summary>Separates colliders by layer, filters queries by layer, and sweeps rotated boxes and circles.</summary>
+public sealed class LayerProbe : Behaviour
+{
+	private Entity _ghost, _solid;
+	private int _updates;
+
+	private static void Expect(bool condition, string message)
+	{
+		if (!condition) throw new Exception(message);
+	}
+
+	private Entity Place(string name, Vector2 position, BodyType type, Vector2 size, int layer, uint collidesWith = Scene.AllLayers)
+	{
+		var entity = Entity.Scene.CreateEntity(name);
+		entity.Transform.Position = position;
+		entity.AddComponent<RigidBody2D>(body => body.Configure(type, true));
+		var box = entity.AddComponent<BoxCollider2D>(box => box.Configure(size));
+		box.Layer = layer;
+		box.CollidesWith = collidesWith;
+		return entity;
+	}
+
+	public override void OnAwake()
+	{
+		var scene = Entity.Scene;
+		scene.Gravity = new Vector2(0, -10);
+		Place("Layer Ground", new Vector2(0, -50), BodyType.Static, new Vector2(400, 20), 0);
+		_ghost = Place("Ghost", new Vector2(-50, 0), BodyType.Dynamic, new Vector2(10), 1, ~1u);
+		_solid = Place("Solid", new Vector2(50, 0), BodyType.Dynamic, new Vector2(10), 0);
+		var markerA = Place("Marker A", new Vector2(300, 0), BodyType.Static, new Vector2(10), 2);
+		var markerB = Place("Marker B", new Vector2(330, 0), BodyType.Static, new Vector2(10), 3);
+		var markerC = Place("Marker C", new Vector2(400, 50), BodyType.Static, new Vector2(10), 4);
+
+		var ghostBox = _ghost.GetComponent<BoxCollider2D>()!;
+		Expect(ghostBox.Layer == 1 && ghostBox.CollidesWith == ~1u, "Collider layers did not round trip.");
+		Expect(_solid.GetComponent<BoxCollider2D>()!.CollidesWith == Scene.AllLayers, "A collider did not default to every layer.");
+		try { ghostBox.Layer = 32; Expect(false, "An out-of-range layer was accepted."); }
+		catch (ArgumentOutOfRangeException) { }
+
+		var found = new Entity[4];
+		Expect(scene.OverlapBox(new Vector2(315, 0), new Vector2(60, 20), found) == 2, "An unfiltered overlap missed a layer.");
+		Expect(scene.OverlapBox(new Vector2(315, 0), new Vector2(60, 20), found, layers: 1u << 2) == 1 && found[0] == markerA, "Layer 2 overlap failed.");
+		Expect(scene.OverlapBox(new Vector2(315, 0), new Vector2(60, 20), found, layers: 1u << 3) == 1 && found[0] == markerB, "Layer 3 overlap failed.");
+		Expect(scene.OverlapBox(new Vector2(400, 0), new Vector2(100, 4), found, layers: 1u << 4) == 0, "An axis-aligned box reached a marker above it.");
+		Expect(scene.OverlapBox(new Vector2(400, 0), new Vector2(100, 4), 90, found, layers: 1u << 4) == 1 && found[0] == markerC, "A rotated overlap box missed.");
+
+		Expect(!scene.Raycast(new Vector2(300, 100), new Vector2(0, -200), out _, layers: 1u << 3), "A ray hit a filtered layer.");
+		Expect(scene.Raycast(new Vector2(300, 100), new Vector2(0, -200), out var ray, layers: 1u << 2)
+			&& ray.Entity == markerA && MathF.Abs(ray.Position.Y - 5) < 1, $"Layered ray missed ({ray.Position}).");
+
+		Expect(scene.CastCircle(new Vector2(330, 100), 5, new Vector2(0, -200), out var circle, layers: 1u << 3)
+			&& circle.Entity == markerB && MathF.Abs(circle.Fraction - 0.45f) < 0.01f && MathF.Abs(circle.Position.Y - 5) < 1,
+			$"Circle cast hit {circle.Entity.IsValid} at {circle.Position}, fraction {circle.Fraction}.");
+		Expect(!scene.CastCircle(new Vector2(330, 100), 5, new Vector2(0, -200), out _, layers: 1u << 5), "A cast hit a filtered layer.");
+		// A box turned 45 degrees leads with a corner 7.07 px below its center.
+		Expect(scene.CastBox(new Vector2(300, 100), new Vector2(10), 45, new Vector2(0, -200), out var box, layers: 1u << 2)
+			&& box.Entity == markerA && MathF.Abs(box.Fraction - 0.4396f) < 0.01f, $"Rotated box cast fraction {box.Fraction}.");
+		Expect(scene.CastBox(new Vector2(300, 100), new Vector2(10), 0, new Vector2(0, -200), out box, layers: 1u << 2)
+			&& MathF.Abs(box.Fraction - 0.45f) < 0.01f, $"Box cast fraction {box.Fraction}.");
+	}
+
+	public override void OnUpdate(float deltaTime)
+	{
+		if (++_updates < 90) return;
+		// The ghost's mask leaves out the ground's layer, so it falls through while the solid box lands.
+		Expect(_ghost.Transform.Position.Y < -100, $"A masked-out collider still collided ({_ghost.Transform.Position.Y}).");
+		Expect(_solid.Transform.Position.Y > -45, $"A collider fell through a layer it collides with ({_solid.Transform.Position.Y}).");
+		Transform.Scale = new Vector2(9);
+	}
+}
+
 /// <summary>Edits, persists, restores and resets the native action map without a window.</summary>
 public sealed class InputBindingProbe : Behaviour
 {

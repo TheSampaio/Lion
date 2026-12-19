@@ -40,8 +40,32 @@ public sealed class RigidBody2D : Component
 	public bool IsFixedRotation { get { Span<float> v = stackalloc float[10]; Command(13, v); return v[1] != 0; } }
 }
 
+/// <summary>What the native box and circle colliders share: their collision layer and the layers they collide with.</summary>
+public abstract class Collider2D : Component
+{
+	private protected Collider2D(Entity entity, int kind) : base(entity, kind) { }
+	/// <summary>The collision layer, 0-31. Two colliders touch only when each one's layer is in the other's
+	/// CollidesWith mask; queries filter on layer alone. Applies live.</summary>
+	public int Layer
+	{
+		get { Span<float> v = stackalloc float[10]; Command(76, v); return (int)v[0]; }
+		set
+		{
+			if ((uint)value >= 32) throw new ArgumentOutOfRangeException(nameof(value));
+			Span<float> v = stackalloc float[10]; v[0] = value; Command(77, v);
+		}
+	}
+	/// <summary>The layers this collider collides with, bit <c>n</c> for layer <c>n</c>; Scene.AllLayers by default.
+	/// Applies live.</summary>
+	public uint CollidesWith
+	{
+		get { Span<float> v = stackalloc float[10]; Command(76, v); return (uint)v[1] | ((uint)v[2] << 16); }
+		set { Span<float> v = stackalloc float[10]; v[1] = value & 0xFFFF; v[2] = value >> 16; Command(78, v); }
+	}
+}
+
 /// <summary>A native rectangular collider; requires RigidBody2D.</summary>
-public sealed class BoxCollider2D : Component
+public sealed class BoxCollider2D : Collider2D
 {
 	internal BoxCollider2D(Entity entity) : base(entity, 4) { }
 	/// <summary>Configures the unscaled pixel rectangle and material before Awake; RefreshShape applies live changes.
@@ -66,7 +90,7 @@ public sealed class BoxCollider2D : Component
 }
 
 /// <summary>A native circle collider; requires RigidBody2D.</summary>
-public sealed class CircleCollider2D : Component
+public sealed class CircleCollider2D : Collider2D
 {
 	internal CircleCollider2D(Entity entity) : base(entity, 5) { }
 	/// <summary>Configures radius in pixels and material; RefreshShape applies live changes.

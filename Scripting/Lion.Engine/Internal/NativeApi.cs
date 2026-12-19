@@ -46,7 +46,7 @@ internal static unsafe partial class NativeApi
 
 	internal static bool Bind(NativeFunctions* functions)
 	{
-		if (functions == null || functions->Version != 7 || functions->Size != sizeof(NativeFunctions)
+		if (functions == null || functions->Version != 8 || functions->Size != sizeof(NativeFunctions)
 			|| functions->ValidateEntity == null || functions->GetTransform == null
 			|| functions->SetTransform == null || functions->ResolveAction == null
 			|| functions->ReadAction == null || functions->IsLogEnabled == null

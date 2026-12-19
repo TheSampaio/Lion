@@ -47,7 +47,7 @@ namespace Lion
 {
 	namespace
 	{
-		constexpr uint32 kAbiVersion = 7;
+		constexpr uint32 kAbiVersion = 8;
 		constexpr int32 kSuccess = 0;
 		constexpr int32 kInvalidLifetime = 1;
 		constexpr int32 kWrongThread = 2;
@@ -383,6 +383,21 @@ namespace Lion
 			state.entityHandles.emplace(entity.get(), token);
 			state.entities.emplace(token, entity);
 			return token;
+		}
+
+		// A layer mask crosses as two exact 16-bit halves, since a float carries only 24 bits.
+		bool ReadLayers(const float32* values, uint32& layers)
+		{
+			for (int32 index = 0; index < 2; index++)
+				if (values[index] < 0.0f || values[index] > 65535.0f || values[index] != std::floor(values[index])) return false;
+			layers = static_cast<uint32>(values[0]) | (static_cast<uint32>(values[1]) << 16);
+			return true;
+		}
+
+		void WriteLayers(uint32 layers, float32* values)
+		{
+			values[0] = static_cast<float32>(layers & 0xFFFFu);
+			values[1] = static_cast<float32>(layers >> 16);
 		}
 
 		template<typename Operation>
@@ -786,6 +801,29 @@ namespace Lion
 					values[0] = position.x; values[1] = position.y; values[2] = camera->GetViewRotation(); values[3] = size.x; values[4] = size.y;
 					return kSuccess;
 				}
+				if (operation >= 76 && operation <= 78)
+				{
+					auto* box = dynamic_cast<BoxCollider2D*>(component);
+					auto* circle = dynamic_cast<CircleCollider2D*>(component);
+					if (!box && !circle) return kFailure;
+					if (operation == 76)
+					{
+						values[0] = static_cast<float32>(box ? box->GetLayer() : circle->GetLayer());
+						WriteLayers(box ? box->GetCollidesWith() : circle->GetCollidesWith(), values + 1);
+					}
+					else if (operation == 77)
+					{
+						if (values[0] < 0 || values[0] >= PhysicsWorld::LayerCount) return kFailure;
+						box ? box->SetLayer(static_cast<int32>(values[0])) : circle->SetLayer(static_cast<int32>(values[0]));
+					}
+					else
+					{
+						uint32 layers = 0;
+						if (!ReadLayers(values + 1, layers)) return kFailure;
+						box ? box->SetCollidesWith(layers) : circle->SetCollidesWith(layers);
+					}
+					return kSuccess;
+				}
 				if (auto* box = dynamic_cast<BoxCollider2D*>(component))
 				{
 					if (operation == 71) box->RefreshShape();
@@ -869,6 +907,13 @@ namespace Lion
 				return kSuccess;
 			});
 		}
+		void WriteHit(bool found, const PhysicsRaycastHit& hit, uint64* other, float32* values)
+		{
+			*other = found ? EntityToken(SharedEntity(hit.entity)) : 0;
+			values[0] = hit.position.x; values[1] = hit.position.y; values[2] = hit.normal.x; values[3] = hit.normal.y; values[4] = hit.fraction;
+		}
+
+		// Physics queries take their layer mask in values 8 and 9.
 		int32 SceneCommand(uint64 token, int32 operation, uint64* other, float32* values, const char8* text)
 		{
 			if (!other || !values) return kFailure;
@@ -889,19 +934,21 @@ namespace Lion
 				else if (operation == 7)
 				{
 					const auto ignore = *other == 0 ? nullptr : FindEntity(*other);
+					uint32 layers = 0;
+					if (!ReadLayers(values + 8, layers)) return kFailure;
 					PhysicsRaycastHit hit;
-					const bool found = scene.GetPhysicsWorld()->Raycast({ values[0], values[1] }, { values[2], values[3] }, hit, ignore.get());
-					*other = found ? EntityToken(SharedEntity(hit.entity)) : 0;
-					values[0] = hit.position.x; values[1] = hit.position.y; values[2] = hit.normal.x; values[3] = hit.normal.y; values[4] = hit.fraction;
+					WriteHit(scene.GetPhysicsWorld()->Raycast({ values[0], values[1] }, { values[2], values[3] }, hit, ignore.get(), layers), hit, other, values);
 				}
 				else if (operation == 8)
 				{
-					// values: center x/y, box width/height or circle radius, then 0 for a box or 1 for a circle.
+					// values: center x/y, box width/height or circle radius, 0 for a box or 1 for a circle, box degrees.
 					const auto ignore = *other == 0 ? nullptr : FindEntity(*other);
+					uint32 layers = 0;
+					if (!ReadLayers(values + 8, layers)) return kFailure;
 					auto& state = State();
 					PhysicsWorld* world = scene.GetPhysicsWorld();
-					if (values[4] == 0) world->OverlapBox({ values[0], values[1] }, { values[2], values[3] }, state.overlapEntities, ignore.get());
-					else if (values[4] == 1) world->OverlapCircle({ values[0], values[1] }, values[2], state.overlapEntities, ignore.get());
+					if (values[4] == 0) world->OverlapBox({ values[0], values[1] }, { values[2], values[3] }, values[5], state.overlapEntities, ignore.get(), layers);
+					else if (values[4] == 1) world->OverlapCircle({ values[0], values[1] }, values[2], state.overlapEntities, ignore.get(), layers);
 					else return kFailure;
 					state.overlapTokens.clear();
 					for (Entity* entity : state.overlapEntities)
@@ -915,6 +962,20 @@ namespace Lion
 				{
 					if (*other >= State().overlapTokens.size()) return kFailure;
 					*other = State().overlapTokens[*other];
+				}
+				else if (operation == 23)
+				{
+					// values: as an overlap, then the translation in 6 and 7; the hit comes back as a raycast's.
+					const auto ignore = *other == 0 ? nullptr : FindEntity(*other);
+					uint32 layers = 0;
+					if (!ReadLayers(values + 8, layers)) return kFailure;
+					PhysicsRaycastHit hit;
+					const glm::vec2 center{ values[0], values[1] }, translation{ values[6], values[7] };
+					bool found = false;
+					if (values[4] == 0) found = scene.GetPhysicsWorld()->CastBox(center, { values[2], values[3] }, values[5], translation, hit, ignore.get(), layers);
+					else if (values[4] == 1) found = scene.GetPhysicsWorld()->CastCircle(center, values[2], translation, hit, ignore.get(), layers);
+					else return kFailure;
+					WriteHit(found, hit, other, values);
 				}
 				else if (operation == 10 && values[0] >= 0 && values[0] <= 2) Audio::SetBusVolume(static_cast<AudioBus>(static_cast<int32>(values[0])), values[1]);
 				else if (operation == 11 && text && values[3] >= 0 && values[3] <= 2)

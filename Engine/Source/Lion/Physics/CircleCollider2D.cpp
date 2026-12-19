@@ -55,6 +55,19 @@ namespace Lion
 
 		// EnsureBody so the shape attaches correctly regardless of component order.
 		mShapeId = b2CreateCircleShape(body->EnsureBody(), &shapeDef, &circle);
+		PhysicsWorld::SetShapeLayers(mShapeId, mLayer, mCollidesWith);
+	}
+
+	void CircleCollider2D::SetLayer(int32 layer)
+	{
+		mLayer = std::clamp(layer, 0, PhysicsWorld::LayerCount - 1);
+		PhysicsWorld::SetShapeLayers(mShapeId, mLayer, mCollidesWith);
+	}
+
+	void CircleCollider2D::SetCollidesWith(uint32 layers)
+	{
+		mCollidesWith = layers;
+		PhysicsWorld::SetShapeLayers(mShapeId, mLayer, mCollidesWith);
 	}
 
 	void CircleCollider2D::OnDestroy()
@@ -70,6 +83,8 @@ namespace Lion
 		serializer.Write("friction", mFriction);
 		serializer.Write("restitution", mRestitution);
 		serializer.Write("trigger", mTrigger);
+		serializer.Write("layer", mLayer);
+		serializer.Write("collidesWith", static_cast<int32>(mCollidesWith));  // The bit pattern, -1 for every layer.
 	}
 
 	void CircleCollider2D::Deserialize(const Serializer& serializer)
@@ -79,6 +94,8 @@ namespace Lion
 		mFriction = serializer.ReadFloat("friction", 0.2f);
 		mRestitution = serializer.ReadFloat("restitution", 0.0f);
 		mTrigger = serializer.ReadBool("trigger");
+		mLayer = std::clamp(serializer.ReadInt("layer", 0), 0, PhysicsWorld::LayerCount - 1);
+		mCollidesWith = static_cast<uint32>(serializer.ReadInt("collidesWith", -1));
 	}
 
 	LION_REGISTER_COMPONENT(CircleCollider2D)

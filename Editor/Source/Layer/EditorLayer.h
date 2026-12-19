@@ -611,9 +611,10 @@ private:
 		}
 	}
 
-	// Box and circle colliders share the trigger switch; it takes effect when the shape is next created.
+	// Box and circle colliders share the trigger switch, taking effect when the shape is next created, and
+	// their collision layer and mask, which apply live.
 	template<typename T>
-	void DrawColliderTriggerProperty(const T* collider);
+	void DrawColliderFilterProperties(const T* collider);
 
 	// The same idea for a component the editor was never compiled against: it cannot call a setter it does
 	// not know the name of, so it hands the other components the field's name and value and lets them find
