@@ -372,14 +372,14 @@ int main(int argc, const char* argv[])
 		Reference<Scene> hot = MakeReference<Scene>();
 		Reference<Entity> hotProbe = AddScript(hot, "Lion.Scripting.Tests.HotReloadProbe");
 		for (int32 index = 0; index < 3; index++) hot->OnUpdate(0.01f);
-		Require(hotProbe->GetTransform()->GetScale() == Vector2(3, 63), "Hot reload fixture did not start: " + CSharpRuntime::GetLastError());
+		Require(hotProbe->GetTransform()->GetScale() == Vector2(3, 2047), "Hot reload fixture did not start: " + CSharpRuntime::GetLastError());
 		Require(!CSharpRuntime::ReloadAssembly(argv[4], argv[5], error) && hotProbe->GetComponent<CSharpScript>()->GetInstance() != 0,
 			"An invalid build replaced the running assembly.");
 		hot->OnUpdate(0.01f);
-		Require(hotProbe->GetTransform()->GetScale() == Vector2(4, 63), "A failed reload disturbed running gameplay.");
+		Require(hotProbe->GetTransform()->GetScale() == Vector2(4, 2047), "A failed reload disturbed running gameplay.");
 		Require(CSharpRuntime::ReloadAssembly(argv[4], reloadedTests, error), error);
 		for (int32 index = 0; index < 2; index++) hot->OnUpdate(0.01f);
-		Require(hotProbe->GetTransform()->GetScale() == Vector2(6, 127), "Reload lost carried state (expected 127, got "
+		Require(hotProbe->GetTransform()->GetScale() == Vector2(6, 2047), "Reload lost carried state (expected 2047, got "
 			+ std::to_string(hotProbe->GetTransform()->GetScale().y) + "): " + CSharpRuntime::GetLastError());
 		Require(hot->GetEntities().size() == 2, "Reload reconstructed the scene or re-ran Awake.");
 		Reference<Entity> afterReload = AddScript(hot, "Lion.Scripting.Tests.ReclamationProbe");

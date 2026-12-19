@@ -147,11 +147,16 @@ During Play, a C#-only project reloads in place: CSharpRuntime::ReloadAssembly d
 build in a fresh context first, constructs every replacement, and only then retires the old one, so a
 failed build or throwing constructor leaves the game running unchanged. Native scenes, entities,
 components and physics are untouched and OnAwake does not run again. Each instance keeps the fields
-it can carry safely, matched by declaring type and name: primitives, strings, enums (by name),
-Lion.Engine values such as Entity and component views, framework types built only from those,
-game-defined structs field by field, and references to other reloaded Behaviours, remapped to their
-replacements. Delegates, game-defined classes and anything else start from their initial values with
-a warning naming them; static game state starts over in the new context. The native adapters are
+it can carry, matched by declaring type and name. Primitives, strings and Lion.Engine values such as
+Entity are copied; enums map by name; references to other reloaded Behaviours are remapped to their
+replacements. Game-defined classes and structs are rebuilt as the new build's type of the same name
+(through a parameterless constructor when there is one, then field by field), arrays and the standard
+generic collections are rebuilt around carried elements, and delegates are rebound to the same-named
+method on the carried target, so nothing carried roots the retired context. Each retired object maps to
+one new object, preserving shared references and cycles. Mutable static fields of game types are carried
+the same way after the new type's own initializer has run; readonly statics and compiler caches start
+over. Anything that cannot be carried (a removed or renamed field, a changed type, a throwing
+constructor) starts from its initial value with a warning naming it. The native adapters are
 rebound to the new instances and refresh their field schema. A project with native sources still
 reconstructs the scene during Play, re-running Awake with gameplay active. Unload alone does not prove collection, so the SDK keeps a weak reference to every
 unloaded game context and the integration runner, in a later session, forces bounded collections and

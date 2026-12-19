@@ -1,4 +1,4 @@
-# Native gameplay coverage — 0.52.0
+# Native gameplay coverage — 0.53.0
 
 The C# SDK forwards gameplay to Lion's existing native owners. It is not a second engine and does
 not expose raw Box2D IDs, GPU buffers or DLL pointers. This is gameplay coverage, not literal parity
@@ -61,7 +61,8 @@ teleports the physics body; changing Transform alone does not replace simulation
 - Core rendering backend objects, native entry-point/layer ownership, editor documents and OS shell
   services are engine/tool responsibilities, not unsafe handles exposed to client scripts.
 - Compile during Play reloads C#-only projects in place, keeping the scene, physics and carryable
-  script fields; delegates, game-defined classes and static state start over. Unloaded game contexts
+  script fields, game objects, collections, delegates and mutable static state; removed or renamed
+  fields start over with a warning. Unloaded game contexts
   are verified to be collected. All Lion operations require the engine thread.
 
 Aster Circuit is the executable proof of the covered path. A commercial release still needs human
