@@ -337,6 +337,27 @@ int main(int argc, const char* argv[])
 			+ std::to_string(contexts.x) + " of " + std::to_string(contexts.y) + " still alive.");
 		Reference<Entity> staleAcrossRestart = AddScript(reloaded, "Lion.Scripting.Tests.LifetimeObserver");
 		Require(staleAcrossRestart->GetTransform()->GetRotation() == 77, "Runtime restart revived an invalid Entity.");
+		// In-place reload keeps the native scene and carries managed state into the new build's instances.
+		const auto reloadCopy = std::filesystem::absolute(argv[0]).parent_path() / "ReloadedTests";
+		std::filesystem::remove_all(reloadCopy);
+		std::filesystem::copy(std::filesystem::path(argv[4]).parent_path(), reloadCopy, std::filesystem::copy_options::recursive);
+		const std::string reloadedTests = (reloadCopy / std::filesystem::path(argv[4]).filename()).string();
+		Reference<Scene> hot = MakeReference<Scene>();
+		Reference<Entity> hotProbe = AddScript(hot, "Lion.Scripting.Tests.HotReloadProbe");
+		for (int32 index = 0; index < 3; index++) hot->OnUpdate(0.01f);
+		Require(hotProbe->GetTransform()->GetScale() == Vector2(3, 63), "Hot reload fixture did not start: " + CSharpRuntime::GetLastError());
+		Require(!CSharpRuntime::ReloadAssembly(argv[4], argv[5], error) && hotProbe->GetComponent<CSharpScript>()->GetInstance() != 0,
+			"An invalid build replaced the running assembly.");
+		hot->OnUpdate(0.01f);
+		Require(hotProbe->GetTransform()->GetScale() == Vector2(4, 63), "A failed reload disturbed running gameplay.");
+		Require(CSharpRuntime::ReloadAssembly(argv[4], reloadedTests, error), error);
+		for (int32 index = 0; index < 2; index++) hot->OnUpdate(0.01f);
+		Require(hotProbe->GetTransform()->GetScale() == Vector2(6, 127), "Reload lost carried state (expected 127, got "
+			+ std::to_string(hotProbe->GetTransform()->GetScale().y) + "): " + CSharpRuntime::GetLastError());
+		Require(hot->GetEntities().size() == 2, "Reload reconstructed the scene or re-ran Awake.");
+		Reference<Entity> afterReload = AddScript(hot, "Lion.Scripting.Tests.ReclamationProbe");
+		Require(afterReload->GetTransform()->GetScale().x == 0, "The retired build's context was not reclaimed after reload.");
+		hot->Clear();
 		Reference<Entity> mover = AddScript(reloaded, "Lion.Scripting.Examples.Mover");
 		reloaded->OnUpdate(0.5f);
 		Require(mover->GetTransform()->GetPosition() == Vector2(50, 0), "The real example failed after runtime restart.");

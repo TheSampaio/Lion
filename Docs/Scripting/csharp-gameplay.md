@@ -23,8 +23,10 @@ explicitly if it also uses C# gameplay. Packaging managed files alone does not c
    update their state in the three native update callbacks. Do not access Entity in constructors.
 4. Save the entry scene and project. Compile builds scripts against the packaged `Lion.Engine.dll`.
    C#-only projects use a precompiled scene-player module; no C++ source/compiler is needed.
-5. Play uses the authored scene; Stop restores its pre-Play snapshot. Compile reconstructs the scene
-   with a newly loaded script catalog. This is not state-preserving gameplay hot reload.
+5. Play uses the authored scene; Stop restores its pre-Play snapshot. Compile while editing reconstructs
+   the scene with the new script catalog. Compile during Play swaps the scripts in place: the scene and
+   physics keep running, OnAwake is not called again, and scripts keep their carried field values (see
+   the [architecture notes](csharp-architecture.md) for which fields carry).
 6. Export Windows. Mane builds Shipping scripts, seals packaged assets and includes the SDK API,
    scripts, app-local .NET 10 runtime and required licenses. Run the exported executable from any
    working directory. Neither the .NET SDK nor a system .NET installation is needed by the player;
@@ -88,7 +90,7 @@ Behaviour.OnCollision/OnCollisionEnd receive native contact begin/end, OnTrigger
 report overlap of a collider configured with `trigger: true` to that trigger's owner, OnRender
 participates in the native render pass, and UpdatesWhenPaused opts a controller into paused updates.
 
-Richer editable references/collections and state-preserving script reload are not exposed yet. Core-only renderer buffers, OS/editor integration
+Richer editable references/collections are not exposed yet. Core-only renderer buffers, OS/editor integration
 and native module ownership are intentionally not public gameplay APIs. See [coverage](csharp-parity.md).
 
 `Scripts/VerifyCSharp.ps1` tests native ownership, lifecycle, serialization, thread misuse, exceptions,

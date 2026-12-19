@@ -454,3 +454,43 @@ public sealed class ReclamationProbe : Behaviour
 		Transform.Scale = new Vector2(alive, total);
 	}
 }
+
+public sealed class HotReloadPartner : Behaviour
+{
+	public int Marker;
+	public override void OnAwake() => Marker = 42;
+}
+
+/// <summary>Accumulates state that an in-place reload must carry; Scale reports updates and carried checks.</summary>
+public sealed class HotReloadProbe : Behaviour
+{
+	private struct Tally { public int Count; public string Label; }
+	private int _updates, _awakes;
+	private Entity _partner;
+	private HotReloadPartner _friend = null!;
+	private ProbeMode _mode = ProbeMode.Slow;
+	private Tally _tally;
+	private List<int> _history = [];
+	private Action? _callback;
+
+	public override void OnAwake()
+	{
+		_awakes++;
+		_partner = Entity.Scene.CreateEntity("Reload Partner");
+		_friend = _partner.AddBehaviour<HotReloadPartner>();
+		_mode = ProbeMode.Reverse;
+		_tally = new Tally { Count = 5, Label = "kept" };
+		_callback = () => { };
+	}
+
+	public override void OnUpdate(float deltaTime)
+	{
+		_updates++;
+		_history.Add(_updates);
+		int carried = (_awakes == 1 ? 1 : 0) | (_friend.Marker == 42 ? 2 : 0) | (_mode == ProbeMode.Reverse ? 4 : 0)
+			| (_tally.Count == 5 && _tally.Label == "kept" ? 8 : 0) | (_history.Count == _updates ? 16 : 0)
+			| (_partner.IsValid && ReferenceEquals(_friend, _partner.GetBehaviour<HotReloadPartner>()) ? 32 : 0)
+			| (_callback == null ? 64 : 0);
+		Transform.Scale = new Vector2(_updates, carried);
+	}
+}

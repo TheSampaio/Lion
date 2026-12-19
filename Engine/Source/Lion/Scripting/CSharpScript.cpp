@@ -59,6 +59,20 @@ namespace Lion
 			CSharpRuntime::Contact(mInstance, other, phase);
 	}
 
+	void CSharpScript::Rebind(uint64 instance, uint32 callbacks)
+	{
+		mInstance = instance;
+		mCallbacks = callbacks;
+		if (mInstance == 0)
+			return;
+
+		std::vector<ScriptingDetail::ScriptField> fields;
+		if (CSharpRuntime::GetFields(mScriptTypeName, fields))
+			mFields = std::move(fields);
+		if (!mFields.empty())
+			CSharpRuntime::ReadFields(mInstance, mFields);
+	}
+
 	void CSharpScript::Reflect(Reflector& reflector)
 	{
 		// Inspector edits and undo snapshots can reflect this same component recursively. Keep its

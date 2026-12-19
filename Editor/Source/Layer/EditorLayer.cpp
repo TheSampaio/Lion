@@ -8929,6 +8929,26 @@ void EditorLayer::UnloadGameModule()
 
 void EditorLayer::ReloadGameModule()
 {
+	// A C#-only game changes no native code, so Play keeps its scene, entities and physics and only the
+	// managed build is swapped underneath them, carrying each script's state.
+	const std::filesystem::path active = ActiveProjectDirectory();
+	if (mPlaying && CSharpRuntime::IsInitialized() && ProjectScripting::HasSources(active) && !ProjectBuild::HasNativeSources(active))
+	{
+		std::string error;
+		DismissBusyToasts();
+		if (ProjectScripting::Reload(active, BuildConfiguration(), error))
+		{
+			Log::Console(LogLevel::Success, "[Editor] Reloaded C# gameplay in place; Play state was kept.");
+			PushToast("Reloaded C# gameplay", false);
+		}
+		else
+		{
+			Log::Console(LogLevel::Error, "[Editor] C# reload failed; the running build keeps playing: " + error);
+			PushToast("Could not reload C# gameplay", false);
+		}
+		return;
+	}
+
 	// Every component the module defines is about to lose the code behind its vtable, so the scene
 	// makes a round trip through its serialized form: those components are dropped now and recreated
 	// by name from the freshly loaded module. Undo/redo and the clipboard are plain text already.
@@ -8938,6 +8958,10 @@ void EditorLayer::ReloadGameModule()
 	UnloadGameModule();
 
 	const bool loaded = LoadGameModule();
+
+	// Loading leaves scripts dormant for authoring; a reload during Play reconstructs a running game.
+	if (mPlaying)
+		CSharpRuntime::SetGameplayActive(true);
 
 	// Restore the scene either way: without the module its components are simply skipped, which beats
 	// throwing the scene away because a rebuild was broken.

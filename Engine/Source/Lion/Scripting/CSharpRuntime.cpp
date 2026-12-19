@@ -47,7 +47,7 @@ namespace Lion
 {
 	namespace
 	{
-		constexpr uint32 kAbiVersion = 6;
+		constexpr uint32 kAbiVersion = 7;
 		constexpr int32 kSuccess = 0;
 		constexpr int32 kInvalidLifetime = 1;
 		constexpr int32 kWrongThread = 2;
@@ -129,9 +129,10 @@ namespace Lion
 			int32 (*writeField)(uint64, const char8*, const FieldValue*) = nullptr;
 			int32 (*contact)(uint64, uint64, int32) = nullptr;
 			int32 (*pausedUpdates)(uint64) = nullptr;
+			int32 (*reload)(const char8*, const char8*, int32 (*)(const char8*), void*, int32 (*)(void*, uint64, uint64, uint32)) = nullptr;
 		};
 		static_assert(sizeof(NativeFunctions) == 240);
-		static_assert(sizeof(ManagedFunctions) == 96);
+		static_assert(sizeof(ManagedFunctions) == 104);
 
 		struct RuntimeState
 		{
@@ -166,6 +167,30 @@ namespace Lion
 		int32 CanRegister(const char8* name)
 		{
 			try { return name && !ComponentRegistry::Contains(name) ? kSuccess : kFailure; }
+			catch (...) { return kFailure; }
+		}
+
+		// A reload may register its own scripts' names again; any other registered name is still taken.
+		int32 CanReregister(const char8* name)
+		{
+			try
+			{
+				const auto& names = State().scriptNames;
+				return name && (!ComponentRegistry::Contains(name) || std::find(names.begin(), names.end(), name) != names.end())
+					? kSuccess : kFailure;
+			}
+			catch (...) { return kFailure; }
+		}
+
+		using Rebinds = std::unordered_map<uint64, std::pair<uint64, uint32>>;
+		int32 CollectRebind(void* context, uint64 previous, uint64 instance, uint32 callbacks)
+		{
+			try
+			{
+				if (!context) return kFailure;
+				(*static_cast<Rebinds*>(context))[previous] = { instance, callbacks };
+				return kSuccess;
+			}
 			catch (...) { return kFailure; }
 		}
 
@@ -1218,7 +1243,7 @@ namespace Lion
 		if (bind(&kNativeFunctions, &functions) != kSuccess || functions.version != kAbiVersion
 			|| functions.size != sizeof(ManagedFunctions) || !functions.loadAssembly || !functions.create
 			|| !functions.invoke || !functions.destroy || !functions.shutdown || !functions.enumerateTypes
-			|| !functions.describe || !functions.readFields || !functions.writeField || !functions.contact || !functions.pausedUpdates)
+			|| !functions.describe || !functions.readFields || !functions.writeField || !functions.contact || !functions.pausedUpdates || !functions.reload)
 		{
 			error = "The Lion native and managed scripting ABIs are incompatible.";
 			return false;
@@ -1268,6 +1293,54 @@ namespace Lion
 			}
 			State().scriptNames.push_back(name);
 		}
+		error.clear();
+		return true;
+	}
+
+	bool CSharpRuntime::ReloadAssembly(const std::string& previousPath, const std::string& assemblyPath, std::string& error)
+	{
+		if (CheckRuntime() != kSuccess)
+		{
+			error = "Assembly reloading requires an initialized runtime on the engine thread.";
+			return false;
+		}
+
+		RuntimeState& state = State();
+		state.error.clear();
+		Rebinds rebinds;
+		if (state.managed.reload(previousPath.c_str(), assemblyPath.c_str(), CanReregister, &rebinds, CollectRebind) != kSuccess)
+		{
+			error = state.error;
+			return false;
+		}
+
+		// Every live instance belongs to an entity that was given a token when the instance was created.
+		state.fieldDefaults.clear();
+		std::vector<CSharpScript*> scripts;
+		for (const auto& [token, owner] : state.entities)
+			if (const Reference<Entity> entity = owner.lock())
+				for (const auto& component : entity->GetComponents())
+					if (auto* script = dynamic_cast<CSharpScript*>(component.get()); script && rebinds.contains(script->GetInstance()))
+						scripts.push_back(script);
+		for (CSharpScript* script : scripts)
+		{
+			const auto& [instance, callbacks] = rebinds.at(script->GetInstance());
+			script->Rebind(instance, callbacks);
+		}
+
+		std::vector<std::string> names;
+		if (state.managed.enumerateTypes(&names, CollectType) != kSuccess)
+		{
+			error = state.error;
+			return false;
+		}
+		for (const std::string& name : state.scriptNames)
+			if (std::find(names.begin(), names.end(), name) == names.end())
+				ComponentRegistry::UnregisterNamed(name);
+		for (const std::string& name : names)
+			if (!ComponentRegistry::Contains(name))
+				ComponentRegistry::RegisterNamed(name, [name]() -> Scope<Component> { return MakeScope<CSharpScript>(name); });
+		state.scriptNames = std::move(names);
 		error.clear();
 		return true;
 	}

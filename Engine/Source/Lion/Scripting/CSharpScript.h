@@ -30,6 +30,8 @@ namespace Lion
 		LION_API void Deserialize(const Serializer& serializer) override;
 
 	private:
+		friend class CSharpRuntime;
+
 		std::string mScriptTypeName;
 		uint64 mInstance = 0;
 		uint32 mCallbacks = 0;
@@ -38,5 +40,9 @@ namespace Lion
 
 		void Dispatch(int32 callback);
 		void DispatchContact(int32 phase, Entity& other);
+
+		// Points this adapter at the instance a reload created for it (0 when its type disappeared) and
+		// refreshes the field schema the new build declares.
+		void Rebind(uint64 instance, uint32 callbacks);
 	};
 }

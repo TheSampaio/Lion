@@ -17,6 +17,19 @@ namespace ProjectScripting
 		std::filesystem::path sPreviousProject;
 		std::filesystem::path sPreviousAssembly;
 
+		// A private copy lets compilation replace the original while its collectible context is alive.
+		std::filesystem::path CopyPrivateBuild(const std::filesystem::path& project, const std::filesystem::path& source, std::error_code& code)
+		{
+			static Lion::uint64 nextSession = 0;
+			const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+			const auto loaded = project / "Build" / "ManagedLoaded" / (std::to_string(stamp) + "-" + std::to_string(++nextSession));
+			std::filesystem::create_directories(loaded, code);
+			if (!code)
+				std::filesystem::copy(source.parent_path(), loaded,
+					std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, code);
+			return loaded;
+		}
+
 		std::string Xml(const std::string& value)
 		{
 			std::string escaped;
@@ -169,14 +182,7 @@ namespace ProjectScripting
 		if (code || !Lion::CSharpRuntime::Initialize(api.string(), hostfxr.string(), error))
 			return false;
 
-		// A private copy lets compilation replace the original while its collectible context is alive.
-		static Lion::uint64 nextSession = 0;
-		const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-		const auto loaded = project / "Build" / "ManagedLoaded" / (std::to_string(stamp) + "-" + std::to_string(++nextSession));
-		std::filesystem::create_directories(loaded, code);
-		if (!code)
-			std::filesystem::copy(source.parent_path(), loaded,
-				std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, code);
+		const auto loaded = CopyPrivateBuild(project, source, code);
 		if (code || !Lion::CSharpRuntime::LoadAssembly(std::filesystem::absolute(loaded / source.filename()).string(), error))
 		{
 			if (code) error = "Could not create the private managed build copy: " + code.message();
@@ -199,6 +205,28 @@ namespace ProjectScripting
 		sPreviousProject = project.lexically_normal();
 		sPreviousAssembly = std::filesystem::absolute(loaded / source.filename());
 		Lion::Log::Console(Lion::LogLevel::Success, "[Editor] Loaded the C# script catalog.");
+		return true;
+	}
+
+	bool Reload(const std::filesystem::path& project, const std::string& configuration, std::string& error)
+	{
+		if (!Lion::CSharpRuntime::IsInitialized() || sPreviousAssembly.empty() || sPreviousProject != project.lexically_normal())
+		{
+			error = "No C# catalog of this project is running.";
+			return false;
+		}
+		std::error_code code;
+		const auto source = AssemblyPath(project, configuration);
+		const auto loaded = CopyPrivateBuild(project, source, code);
+		if (code)
+		{
+			error = "Could not create the private managed build copy: " + code.message();
+			return false;
+		}
+		const auto assembly = std::filesystem::absolute(loaded / source.filename());
+		if (!Lion::CSharpRuntime::ReloadAssembly(sPreviousAssembly.string(), assembly.string(), error))
+			return false;
+		sPreviousAssembly = assembly;
 		return true;
 	}
 
