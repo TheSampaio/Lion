@@ -329,6 +329,79 @@ public sealed class ContactProbe : Behaviour
 	public override void OnDestroy() { if (_enters != 0 || _exits != 0) throw new Exception("A visitor received trigger events."); }
 }
 
+/// <summary>Counts contact phases and names the entity each ending reported, read inside the callback.</summary>
+public sealed class EndingRecorder : Behaviour
+{
+	public int Begins, Ends, Enters, Exits;
+	public string LastEnded = "";
+	public override void OnCollision(Entity other) => Begins++;
+	public override void OnCollisionEnd(Entity other) { Ends++; LastEnded = other.Name; }
+	public override void OnTriggerEnter(Entity other) => Enters++;
+	public override void OnTriggerExit(Entity other) { Exits++; LastEnded = other.Name; }
+}
+
+/// <summary>Ends contacts and overlaps by destroying entities and a trigger collider, and overlaps two triggers.</summary>
+public sealed class ReleaseProbe : Behaviour
+{
+	private EndingRecorder _ground = null!, _zone = null!, _removed = null!, _left = null!, _right = null!;
+	private Entity _resting, _guest, _removedZone, _rightTrigger;
+	private int _updates;
+
+	private Entity Body(string name, Vector2 position, BodyType type, Vector2 size, bool trigger = false)
+	{
+		var entity = Entity.Scene.CreateEntity(name);
+		entity.Transform.Position = position;
+		entity.AddComponent<RigidBody2D>(body => body.Configure(type, true));
+		entity.AddComponent<BoxCollider2D>(box => box.Configure(size, trigger: trigger));
+		return entity;
+	}
+
+	public override void OnAwake()
+	{
+		var scene = Entity.Scene;
+		scene.Gravity = new Vector2(0, -10);
+		_ground = Body("Release Ground", new Vector2(0, -50), BodyType.Static, new Vector2(200, 20)).AddBehaviour<EndingRecorder>();
+		_resting = Body("Resting", new Vector2(0, -35), BodyType.Dynamic, new Vector2(10));
+		_zone = Body("Release Zone", new Vector2(300, 0), BodyType.Static, new Vector2(60), true).AddBehaviour<EndingRecorder>();
+		_guest = Body("Guest", new Vector2(300, 0), BodyType.Kinematic, new Vector2(10));
+		_removedZone = Body("Removed Zone", new Vector2(600, 0), BodyType.Static, new Vector2(60), true);
+		_removed = _removedZone.AddBehaviour<EndingRecorder>();
+		Body("Lingering Guest", new Vector2(600, 0), BodyType.Kinematic, new Vector2(10));
+		_left = Body("Left Trigger", new Vector2(900, 0), BodyType.Kinematic, new Vector2(20), true).AddBehaviour<EndingRecorder>();
+		_rightTrigger = Body("Right Trigger", new Vector2(905, 0), BodyType.Kinematic, new Vector2(20), true);
+		_right = _rightTrigger.AddBehaviour<EndingRecorder>();
+	}
+
+	private static void Expect(bool condition, string message)
+	{
+		if (!condition) throw new Exception(message);
+	}
+
+	public override void OnUpdate(float deltaTime)
+	{
+		_updates++;
+		if (_updates == 30)
+		{
+			Expect(_ground.Begins == 1 && _ground.Ends == 0, $"Resting contact did not begin once ({_ground.Begins}/{_ground.Ends}).");
+			Expect(_zone.Enters == 1 && _removed.Enters == 1, "A trigger did not hear its guest enter.");
+			Expect(_left.Enters == 1 && _right.Enters == 1, $"Overlapping triggers did not detect each other ({_left.Enters}/{_right.Enters}).");
+			_resting.Destroy();
+			_guest.Destroy();
+			_rightTrigger.Destroy();
+			_removedZone.RemoveComponent<BoxCollider2D>();
+		}
+		else if (_updates >= 31)
+		{
+			Expect(_ground.Ends == 1 && _ground.LastEnded == "Resting", $"Destroyed body's contact ended {_ground.Ends} times, naming '{_ground.LastEnded}'.");
+			Expect(_zone.Exits == 1 && _zone.LastEnded == "Guest", $"Destroyed guest left its trigger {_zone.Exits} times, naming '{_zone.LastEnded}'.");
+			Expect(_removed.Exits == 1 && _removed.LastEnded == "Lingering Guest", $"Removed trigger collider ended {_removed.Exits} overlaps.");
+			Expect(_left.Exits == 1 && _left.LastEnded == "Right Trigger", $"Destroyed trigger left the other {_left.Exits} times.");
+			Expect(_right.Exits == 0, "A destroyed trigger heard its own ending.");
+			Transform.Scale = new Vector2(_updates);
+		}
+	}
+}
+
 /// <summary>Checks impulse and per-step force against the body's derived mass without gravity.</summary>
 public sealed class ForceProbe : Behaviour
 {

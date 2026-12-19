@@ -1,4 +1,4 @@
-# Native gameplay coverage — 0.50.0
+# Native gameplay coverage — 0.51.0
 
 The C# SDK forwards gameplay to Lion's existing native owners. It is not a second engine and does
 not expose raw Box2D IDs, GPU buffers or DLL pointers. This is gameplay coverage, not literal parity
@@ -51,8 +51,9 @@ teleports the physics body; changing Transform alone does not replace simulation
   action's bindings, Input.TryGetPressedBinding captures the next press for a rebinding screen, and
   SaveBindings/LoadBindings exchange the whole map as JSON the game persists itself; ResetBindings
   restores the authored map. Raw key tap follows native release semantics; WasPressed is a press edge.
-- Contact-begin/end and trigger enter/exit are available. Only a trigger's owner hears its events,
-  two triggers never detect each other, and contacts ended by shape/body destruction are not reported.
+- Contact-begin/end and trigger enter/exit are available. Only a trigger's owner hears its events and
+  two triggers hear each other. Destroying a collider, body or entity ends its contacts and overlaps for
+  the survivors; the departing entity is still readable in that callback and hears nothing itself.
   Forces act on the next physics step only; apply continuous thrust every update. Overlap boxes are
   axis-aligned; rotated shape casts and query filters are not exposed.
 - Explicit mixer voices are process-level and must be stopped. Prefer scene-owned AudioPlayer for

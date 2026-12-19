@@ -19,6 +19,7 @@ namespace Lion
 		worldDef.gravity = { gravity.x, gravity.y };
 
 		mWorldId = b2CreateWorld(&worldDef);
+		b2World_SetUserData(mWorldId, this);
 	}
 
 	PhysicsWorld::~PhysicsWorld()
@@ -135,6 +136,102 @@ namespace Lion
 		return b2Shape_IsValid(shape) ? static_cast<Entity*>(b2Body_GetUserData(b2Shape_GetBody(shape))) : nullptr;
 	}
 
+	void PhysicsWorld::DestroyShape(b2ShapeId shape)
+	{
+		if (!b2Shape_IsValid(shape))
+			return;
+
+		if (auto* world = static_cast<PhysicsWorld*>(b2World_GetUserData(b2Shape_GetWorld(shape))))
+			world->Release(shape);
+
+		b2DestroyShape(shape, true);
+	}
+
+	void PhysicsWorld::DestroyBody(b2BodyId body)
+	{
+		if (!b2Body_IsValid(body))
+			return;
+
+		if (auto* world = static_cast<PhysicsWorld*>(b2World_GetUserData(b2Body_GetWorld(body))))
+		{
+			b2ShapeId shapes[16];
+			std::vector<b2ShapeId> many;
+			const int32 count = b2Body_GetShapeCount(body);
+			b2ShapeId* list = shapes;
+			if (count > 16) { many.resize(count); list = many.data(); }
+			b2Body_GetShapes(body, list, count);
+			for (int32 index = 0; index < count; index++)
+				world->Release(list[index]);
+		}
+
+		b2DestroyBody(body);
+	}
+
+	void PhysicsWorld::Release(b2ShapeId shape)
+	{
+		Entity* owner = ShapeOwner(shape);
+		if (!owner)
+			return;
+
+		// Touching contacts end for both sides.
+		static std::vector<b2ContactData> contacts;
+		contacts.resize(static_cast<size_t>(b2Shape_GetContactCapacity(shape)));
+		const int32 contactCount = b2Shape_GetContactData(shape, contacts.data(), static_cast<int32>(contacts.size()));
+		for (int32 index = 0; index < contactCount; index++)
+		{
+			const b2ContactData& contact = contacts[index];
+			const b2ShapeId otherShape = B2_ID_EQUALS(contact.shapeIdA, shape) ? contact.shapeIdB : contact.shapeIdA;
+			if (Entity* other = ShapeOwner(otherShape); other && other != owner)
+				mReleased.push_back({ owner, other, otherShape, Ending::Contact });
+		}
+
+		// Overlaps end whichever side of a trigger the shape was on.
+		const uint64 key = b2StoreShapeId(shape);
+		for (size_t index = 0; index < mOverlaps.size();)
+		{
+			const auto [sensor, visitor] = mOverlaps[index];
+			if (sensor != key && visitor != key) { index++; continue; }
+
+			const b2ShapeId otherShape = b2LoadShapeId(sensor == key ? visitor : sensor);
+			if (Entity* other = ShapeOwner(otherShape))
+				mReleased.push_back({ owner, other, otherShape, sensor == key ? Ending::ReleasedTrigger : Ending::OtherTrigger });
+
+			mOverlaps[index] = mOverlaps.back();
+			mOverlaps.pop_back();
+		}
+	}
+
+	void PhysicsWorld::DispatchReleased()
+	{
+		// Index, not iterator: a callback may destroy more shapes and append their endings.
+		for (size_t index = 0; index < mReleased.size(); index++)
+		{
+			const ReleasedContact ended = mReleased[index];
+
+			// A survivor whose own shape is gone since was destroyed too, or rebuilt its shape and will be told
+			// afresh; either way there is no one left to tell.
+			if (!b2Shape_IsValid(ended.otherShape))
+				continue;
+
+			const bool releasedHears = !ended.released->mDestroying;
+			switch (ended.ending)
+			{
+				case Ending::Contact:
+					if (releasedHears) ended.released->EndCollision(*ended.other);
+					ended.other->EndCollision(*ended.released);
+					break;
+				case Ending::ReleasedTrigger:
+					if (releasedHears) ended.released->ExitTrigger(*ended.other);
+					break;
+				case Ending::OtherTrigger:
+					ended.other->ExitTrigger(*ended.released);
+					break;
+			}
+		}
+
+		mReleased.clear();
+	}
+
 	void PhysicsWorld::DispatchCollisions()
 	{
 		// Both sides hear about a contact, and each entity hands it to its own components — whichever
@@ -158,16 +255,30 @@ namespace Lion
 		const b2SensorEvents sensors = b2World_GetSensorEvents(mWorldId);
 		for (int32 i = 0; i < sensors.beginCount; ++i)
 		{
-			Entity* sensor = ShapeOwner(sensors.beginEvents[i].sensorShapeId);
-			Entity* visitor = ShapeOwner(sensors.beginEvents[i].visitorShapeId);
-			if (sensor && visitor && sensor != visitor) sensor->EnterTrigger(*visitor);
+			const b2SensorBeginTouchEvent& event = sensors.beginEvents[i];
+			Entity* sensor = ShapeOwner(event.sensorShapeId);
+			Entity* visitor = ShapeOwner(event.visitorShapeId);
+			if (!sensor || !visitor || sensor == visitor)
+				continue;
+
+			mOverlaps.emplace_back(b2StoreShapeId(event.sensorShapeId), b2StoreShapeId(event.visitorShapeId));
+			sensor->EnterTrigger(*visitor);
 		}
 
+		// An exit pairs with a delivered enter; one already delivered by Release finds nothing to end.
 		for (int32 i = 0; i < sensors.endCount; ++i)
 		{
-			Entity* sensor = ShapeOwner(sensors.endEvents[i].sensorShapeId);
-			Entity* visitor = ShapeOwner(sensors.endEvents[i].visitorShapeId);
-			if (sensor && visitor && sensor != visitor) sensor->ExitTrigger(*visitor);
+			const b2SensorEndTouchEvent& event = sensors.endEvents[i];
+			const std::pair<uint64, uint64> key{ b2StoreShapeId(event.sensorShapeId), b2StoreShapeId(event.visitorShapeId) };
+			const auto found = std::find(mOverlaps.begin(), mOverlaps.end(), key);
+			if (found == mOverlaps.end())
+				continue;
+
+			*found = mOverlaps.back();
+			mOverlaps.pop_back();
+			Entity* sensor = ShapeOwner(event.sensorShapeId);
+			Entity* visitor = ShapeOwner(event.visitorShapeId);
+			if (sensor && visitor) sensor->ExitTrigger(*visitor);
 		}
 	}
 }

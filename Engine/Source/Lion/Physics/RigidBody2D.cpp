@@ -113,7 +113,7 @@ namespace Lion
 		if (mWorld)
 			mWorld->Unregister(this);
 
-		b2DestroyBody(mBodyId);
+		PhysicsWorld::DestroyBody(mBodyId);
 		mHasBody = false;
 	}
 

@@ -34,8 +34,7 @@ namespace Lion
 			return;
 		}
 
-		if (b2Shape_IsValid(mShapeId))
-			b2DestroyShape(mShapeId, true);
+		PhysicsWorld::DestroyShape(mShapeId);
 
 		// The radius is expressed in unscaled pixels; the owner's world scale is applied on top
 		// (using the largest axis, so a non-uniform scale still yields a circle).
@@ -60,7 +59,7 @@ namespace Lion
 
 	void CircleCollider2D::OnDestroy()
 	{
-		if (b2Shape_IsValid(mShapeId)) b2DestroyShape(mShapeId, true);
+		PhysicsWorld::DestroyShape(mShapeId);
 		mShapeId = {};
 	}
 

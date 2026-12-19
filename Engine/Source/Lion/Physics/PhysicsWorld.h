@@ -59,11 +59,42 @@ namespace Lion
 		void Register(RigidBody2D* body);
 		void Unregister(RigidBody2D* body);
 
+		// Destroy a shape, or a body with all its shapes, after noting every contact and trigger overlap the
+		// destruction ends. Box2D reports those endings only once the shape is gone, when its owner can no
+		// longer be named, so they are collected here and delivered by DispatchReleased.
+		static void DestroyShape(b2ShapeId shape);
+		static void DestroyBody(b2BodyId body);
+
+		// Delivers the endings collected by DestroyShape/DestroyBody. The Scene calls it while the entities it
+		// is removing are destroyed but still listed, so each departing entity can still be named; a departing
+		// entity hears nothing itself. Callbacks may destroy more shapes; their endings are delivered too.
+		void DispatchReleased();
+
+		// Drops collected endings unheard, for a scene being cleared as a whole.
+		void DiscardReleased() { mReleased.clear(); }
+
 	private:
+		enum class Ending : uint8 { Contact, ReleasedTrigger, OtherTrigger };
+
+		// 'released' lost the shape; 'otherShape' is the surviving side's shape, checked before delivery.
+		struct ReleasedContact
+		{
+			Entity* released;
+			Entity* other;
+			b2ShapeId otherShape;
+			Ending ending;
+		};
+
 		b2WorldId mWorldId;
 		float32 mAccumulator = 0.0f;
 		std::vector<RigidBody2D*> mBodies;
+		std::vector<ReleasedContact> mReleased;
 
+		// Trigger overlaps whose enter was delivered, as (sensor, visitor) stored shape ids. Box2D offers no
+		// lookup from a visitor to the sensors holding it, which a released visitor needs.
+		std::vector<std::pair<uint64, uint64>> mOverlaps;
+
+		void Release(b2ShapeId shape);
 		void DispatchCollisions();
 	};
 }

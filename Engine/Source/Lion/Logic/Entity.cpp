@@ -311,11 +311,10 @@ namespace Lion
 
 	void Entity::Destroy()
 	{
+		mDestroying = true;
 		const size_t count = mComponents.size();
 		for (size_t index = 0; index < count; index++)
 			mComponents[index]->OnDestroy();
-
-		CSharpRuntime::InvalidateEntity(*this);
 	}
 
 	void Entity::UpdateBegin(bool paused)

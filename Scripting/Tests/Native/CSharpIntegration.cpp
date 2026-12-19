@@ -263,6 +263,11 @@ int main(int argc, const char* argv[])
 		Require(contacts.x == 11, "Trigger enter/exit were not reported once each (enter+exit*10 = " + std::to_string(contacts.x) + ").");
 		Require(contacts.y == 11, "Collision begin/end were not reported once each (begin+end*10 = " + std::to_string(contacts.y) + ").");
 		contactScene->Clear();
+		const auto releaseScene = MakeReference<Scene>();
+		const auto release = AddScript(releaseScene, "Lion.Scripting.Tests.ReleaseProbe");
+		for (int32 index = 0; index < 60; index++) releaseScene->OnUpdate(1.0f / 60.0f);
+		Require(release->GetTransform()->GetScale() == Vector2(60), "Destruction endings failed: " + CSharpRuntime::GetLastError());
+		releaseScene->Clear();
 		const auto forceScene = MakeReference<Scene>();
 		const auto force = AddScript(forceScene, "Lion.Scripting.Tests.ForceProbe");
 		Require(force->GetComponent<RigidBody2D>() != nullptr, "Force probe setup failed: " + CSharpRuntime::GetLastError());

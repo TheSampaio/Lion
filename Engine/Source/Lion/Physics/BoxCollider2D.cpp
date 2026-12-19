@@ -34,8 +34,7 @@ namespace Lion
 			return;
 		}
 
-		if (b2Shape_IsValid(mShapeId))
-			b2DestroyShape(mShapeId, true);
+		PhysicsWorld::DestroyShape(mShapeId);
 
 		// The collider size is expressed in unscaled pixels, like the sprite: the owner's world scale
 		// (including any inherited from a parent) is applied on top, so the hitbox follows the entity.
@@ -58,7 +57,7 @@ namespace Lion
 
 	void BoxCollider2D::OnDestroy()
 	{
-		if (b2Shape_IsValid(mShapeId)) b2DestroyShape(mShapeId, true);
+		PhysicsWorld::DestroyShape(mShapeId);
 		mShapeId = {};
 	}
 

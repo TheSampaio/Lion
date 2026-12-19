@@ -36,14 +36,16 @@ public abstract class Behaviour
 	public virtual void OnCollision(Entity other) { }
 
 	/// <summary>Receives the native end-contact event for an entity previously reported by OnCollision.</summary>
-	/// <remarks>A contact ending because a shape or body was destroyed is not reported.</remarks>
+	/// <remarks>Destroying either collider, body or entity ends the contact too. A destroyed entity is still
+	/// valid and readable during the callback, and hears nothing itself.</remarks>
 	public virtual void OnCollisionEnd(Entity other) { }
 
 	/// <summary>Receives another collider starting to overlap a trigger collider on this owner.</summary>
-	/// <remarks>Only the trigger's owner is notified, and two triggers never detect each other.</remarks>
+	/// <remarks>Only the trigger's owner is notified; two overlapping triggers each hear the other.</remarks>
 	public virtual void OnTriggerEnter(Entity other) { }
 
 	/// <summary>Receives another collider no longer overlapping a trigger collider on this owner.</summary>
+	/// <remarks>Also reported when either side is destroyed, as for OnCollisionEnd.</remarks>
 	public virtual void OnTriggerExit(Entity other) { }
 
 	/// <summary>Runs in the native render pass for a visible active owner.</summary>

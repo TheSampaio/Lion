@@ -87,7 +87,9 @@ when it starts are ignored until pressed again), then calls InputAction.SetBindi
 returns the whole map as JSON for the game to store, for example under the user's data directory, and
 Input.LoadBindings/ResetBindings restore a saved or the authored map.
 Behaviour.OnCollision/OnCollisionEnd receive native contact begin/end, OnTriggerEnter/OnTriggerExit
-report overlap of a collider configured with `trigger: true` to that trigger's owner, OnRender
+report overlap of a collider configured with `trigger: true` to that trigger's owner (two triggers hear
+each other), and destroying a collider, body or entity ends its contacts and overlaps for the survivors, who
+can still read the departing entity during the callback. OnRender
 participates in the native render pass, and UpdatesWhenPaused opts a controller into paused updates.
 
 Richer editable references/collections are not exposed yet. Core-only renderer buffers, OS/editor integration
