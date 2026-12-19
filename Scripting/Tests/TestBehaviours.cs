@@ -585,6 +585,33 @@ public sealed class ChoiceProbe : Behaviour
 	public override void OnAwake() => Transform.Scale = new Vector2((int)Mode + 1);
 }
 
+/// <summary>A Behaviour another script can link to from the editor.</summary>
+public sealed class LinkTarget : Behaviour { }
+
+/// <summary>Editable links and lists set in authoring; Awake reports which arrived, as Scale bits (127 for all).</summary>
+public sealed class LinkProbe : Behaviour
+{
+	[Editable] public Entity Target;
+	[Editable] public LinkTarget? Helper;
+	[Editable] public SpriteRenderer? Sprite;
+	[Editable] public List<int> Numbers = [1, 2];
+	[Editable] public Vector2[] Points = [];
+	[Editable] public List<Entity> Group = [];
+	[Editable] public List<ProbeMode> Modes = [];
+
+	public override void OnAwake()
+	{
+		int arrived = (Target.IsValid && Target.Name == "Link Target" ? 1 : 0)
+			| (Helper != null && Helper.Entity.Name == "Link Helper" ? 2 : 0)
+			| (Sprite != null && Sprite.Entity == Target ? 4 : 0)
+			| (Numbers.SequenceEqual([5, 6, 7]) ? 8 : 0)
+			| (Points.Length == 1 && Points[0] == new Vector2(1, 2) ? 16 : 0)
+			| (Group.Count == 2 && Group[0] == Target && Helper != null && Group[1] == Helper.Entity ? 32 : 0)
+			| (Modes.SequenceEqual([ProbeMode.Reverse, ProbeMode.Fast]) ? 64 : 0);
+		Transform.Scale = new Vector2(arrived);
+	}
+}
+
 /// <summary>Proves the previous session's collectible game contexts were reclaimed after shutdown.</summary>
 public sealed class ReclamationProbe : Behaviour
 {

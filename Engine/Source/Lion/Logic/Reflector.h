@@ -3,6 +3,17 @@
 namespace Lion
 {
 	struct Vector;
+	class Entity;
+
+	// A link from a component to another entity, saved with the scene or Assembly as that entity's place in the
+	// file and linked again once every entity exists. It never keeps its target alive: a destroyed target reads
+	// as none. A link to an entity outside what is saved together (another scene, a copied entity's old
+	// neighbours, a scene entity from inside an Assembly) is not saved.
+	struct EntityReference
+	{
+		std::weak_ptr<Entity> target;
+		int32 savedIndex = -1;  // A loaded link not yet resolved; -1 when there is none.
+	};
 
 	// How a component describes its own fields — once.
 	//
@@ -45,5 +56,15 @@ namespace Lion
 		// the options never changes what a saved scene means; the editor offers the names in a combo. The
 		// default adapts to the string Field, so existing custom Reflectors remain source-compatible.
 		virtual LION_API void FieldChoice(const char8* name, std::string& value, const std::vector<std::string>& options);
+
+		// A link to another entity. 'component' names a component the target must carry, empty for any entity.
+		// The default ignores it, so existing custom Reflectors remain source-compatible.
+		virtual LION_API void FieldEntity(const char8* name, EntityReference& value, const std::string& component);
+
+		// A resizable list. A Reflector may change 'count'; the component then sizes its list to it and, when
+		// this returns true, describes each element as an ordinary field named "name[index]" before calling
+		// EndList. The defaults visit every element and change nothing.
+		virtual LION_API bool BeginList(const char8* name, int32& count);
+		virtual LION_API void EndList();
 	};
 }

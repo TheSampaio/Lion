@@ -624,6 +624,8 @@ private:
 	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, bool value);
 	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, const std::string& value);
 	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, const Lion::Vector& value);
+	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, const Lion::EntityReference& value);
+	void ApplyReflectedListCount(const std::string& typeName, const Lion::char8* field, Lion::int32 count);
 	void ApplyReflectorToSelection(const std::string& typeName, Lion::Reflector& setter);
 
 	// Draws a component's described fields into the Inspector. The component names them; this puts the
@@ -642,6 +644,9 @@ private:
 		void FieldVector2(const Lion::char8* name, Lion::float32& x, Lion::float32& y) override;
 		void FieldAsset(const Lion::char8* name, std::string& path) override;
 		void FieldChoice(const Lion::char8* name, std::string& value, const std::vector<std::string>& options) override;
+		void FieldEntity(const Lion::char8* name, Lion::EntityReference& value, const std::string& component) override;
+		bool BeginList(const Lion::char8* name, Lion::int32& count) override;
+		void EndList() override;
 
 		bool DrewAnything() const { return mDrew; }
 
@@ -649,6 +654,10 @@ private:
 		EditorLayer& mEditor;
 		std::string mTypeName;
 		bool mDrew = false;
+		std::string mLabel;
+
+		// A list element is named "List[2]" so edits find it; the Inspector shows it as "Element 2".
+		const Lion::char8* Label(const Lion::char8* name);
 	};
 
 	// Entity clipboard: copy the selection, paste a new entity from the clipboard, or do both at

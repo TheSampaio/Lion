@@ -69,6 +69,57 @@ namespace
 		std::string mReplacement;
 	};
 
+	// Sets LinkProbe's links and lists the way the Inspector would, by name.
+	class LinkEdit final : public Reflector
+	{
+	public:
+		LinkEdit(Reference<Entity> target, Reference<Entity> helper) : mTarget(std::move(target)), mHelper(std::move(helper)) {}
+		void Field(const char8* name, float32&) override {}
+		void Field(const char8* name, int32& value) override
+		{
+			const std::string field(name);
+			if (field.starts_with("Numbers[")) value = 5 + (field[8] - '0');
+		}
+		void Field(const char8*, bool&) override {}
+		void Field(const char8*, std::string&) override {}
+		void Field(const char8*, Vector&) override {}
+		void FieldAsset(const char8*, std::string&) override {}
+		void FieldVector2(const char8* name, float32& x, float32& y) override { if (std::string(name) == "Points[0]") { x = 1; y = 2; } }
+		void FieldChoice(const char8* name, std::string& value, const std::vector<std::string>&) override
+		{
+			value = std::string(name) == "Modes[0]" ? "Reverse" : "Fast";
+		}
+		void FieldEntity(const char8* name, EntityReference& value, const std::string& component) override
+		{
+			const std::string field(name);
+			requirements[field] = component;
+			value.target = field == "Helper" || field == "Group[1]" ? mHelper : mTarget;
+		}
+		bool BeginList(const char8* name, int32& count) override
+		{
+			const std::string field(name);
+			count = field == "Numbers" ? 3 : field == "Points" ? 1 : 2;
+			return true;
+		}
+		std::unordered_map<std::string, std::string> requirements;
+	private:
+		Reference<Entity> mTarget, mHelper;
+	};
+
+	// Reads back where the links of a loaded LinkProbe point.
+	class LinkRead final : public Reflector
+	{
+	public:
+		void Field(const char8*, float32&) override {}
+		void Field(const char8*, int32&) override {}
+		void Field(const char8*, bool&) override {}
+		void Field(const char8*, std::string&) override {}
+		void Field(const char8*, Vector&) override {}
+		void FieldAsset(const char8*, std::string&) override {}
+		void FieldEntity(const char8* name, EntityReference& value, const std::string&) override { targets[name] = value.target.lock().get(); }
+		std::unordered_map<std::string, Entity*> targets;
+	};
+
 	void Require(bool condition, const std::string& message)
 	{
 		if (!condition)
@@ -223,6 +274,49 @@ int main(int argc, const char* argv[])
 		Require(choices->GetEntities().front()->GetTransform()->GetScale() == Vector2(2),
 			"An unknown saved enum name did not fall back to the default.");
 		choices->Clear();
+
+		// Links and lists authored in the editor survive the scene file and reach the managed instance by Awake.
+		CSharpRuntime::SetGameplayActive(false);
+		{
+			Reference<Scene> authoredLinks = MakeReference<Scene>();
+			Reference<Entity> target = MakeReference<Entity>();
+			target->SetName("Link Target");
+			target->AddComponent<SpriteRenderer>();
+			Reference<Entity> helper = MakeReference<Entity>();
+			helper->SetName("Link Helper");
+			helper->AddComponentByName("Lion.Scripting.Tests.LinkTarget");
+			Reference<Entity> linker = MakeReference<Entity>();
+			linker->SetName("Linker");
+			linker->AddComponentByName("Lion.Scripting.Tests.LinkProbe");
+			authoredLinks->AddBatch({ target, helper, linker });
+			LinkEdit edit(target, helper);
+			linker->GetComponents().front()->Reflect(edit);
+			Require(edit.requirements["Target"].empty() && edit.requirements["Helper"] == "Lion.Scripting.Tests.LinkTarget"
+				&& edit.requirements["Sprite"] == "SpriteRenderer" && edit.requirements["Group[0]"].empty(),
+				"Links did not name the component they require.");
+			const std::string linked = SceneSerializer::SerializeToString(authoredLinks);
+			Require(linked.find("\"Numbers.count\": 3") != std::string::npos && linked.find("\"Helper\": 1") != std::string::npos,
+				"Links or lists were not saved by place: " + linked);
+			authoredLinks->Clear();
+			CSharpRuntime::SetGameplayActive(true);
+			Reference<Scene> loadedLinks = MakeReference<Scene>();
+			Require(SceneSerializer::DeserializeFromString(loadedLinks, linked), "Linked scene did not load.");
+			const auto& loaded = loadedLinks->GetEntities();
+			const Reference<Entity> loadedLinker = loaded.back();
+			Require(loadedLinker->GetTransform()->GetScale() == Vector2(127), "Links or lists did not reach Awake (bits "
+				+ std::to_string(loadedLinker->GetTransform()->GetScale().x) + "): " + CSharpRuntime::GetLastError());
+			LinkRead read;
+			loadedLinker->GetComponents().front()->Reflect(read);
+			Require(read.targets["Target"] == loaded.front().get() && read.targets["Group[1]"] == std::next(loaded.begin())->get(),
+				"Loaded links do not point at the loaded entities.");
+			// A link never keeps its target alive, and a destroyed one reads as none.
+			loaded.front()->RemoveFromScene();
+			loadedLinks->OnUpdate(0.0f);
+			LinkRead after;
+			loadedLinker->GetComponents().front()->Reflect(after);
+			Require(after.targets["Target"] == nullptr, "A destroyed link target was still named.");
+			loadedLinks->Clear();
+		}
 
 		Reference<Scene> scene = MakeReference<Scene>();
 		const auto renderScene = MakeReference<Scene>();

@@ -18,7 +18,8 @@ explicitly if it also uses C# gameplay. Packaging managed files alone does not c
 
 1. Create a project and author entities with Camera 2D, Sprite Renderer and Text Renderer in Mane.
 2. Create a C# Behaviour through Add Component / New Component. Compile and attach its full type
-   name. Use `[Editable]` fields for float, int, bool, string and Vector2 configuration.
+   name. Use `[Editable]` fields for float, int, bool, string, Vector2, enum and entity/component-link
+   configuration, alone or as arrays and lists.
 3. Define actions in the native input map. Resolve entities, traits and InputAction values in OnAwake;
    update their state in the three native update callbacks. Do not access Entity in constructors.
 4. Save the entry scene and project. Compile builds scripts against the packaged `Lion.Engine.dll`.
@@ -92,7 +93,7 @@ each other), and destroying a collider, body or entity ends its contacts and ove
 can still read the departing entity during the callback. OnRender
 participates in the native render pass, and UpdatesWhenPaused opts a controller into paused updates.
 
-Richer editable references/collections are not exposed yet. Core-only renderer buffers, OS/editor integration
+Core-only renderer buffers, OS/editor integration
 and native module ownership are intentionally not public gameplay APIs. See [coverage](csharp-parity.md).
 
 `Scripts/VerifyCSharp.ps1` tests native ownership, lifecycle, serialization, thread misuse, exceptions,

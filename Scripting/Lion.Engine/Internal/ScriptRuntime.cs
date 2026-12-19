@@ -73,7 +73,7 @@ internal static unsafe partial class ScriptRuntime
 	{
 		try
 		{
-			if (managed == null || managed->Version != 8 || managed->Size != sizeof(ManagedFunctions)
+			if (managed == null || managed->Version != 9 || managed->Size != sizeof(ManagedFunctions)
 				|| !NativeApi.Bind(native))
 			{
 				return 1;
@@ -244,7 +244,7 @@ internal static unsafe partial class ScriptRuntime
 		{
 			NativeApi.CheckThread();
 			var owner = Instances[id].Behaviour;
-			Factories[owner.GetType().FullName!].Fields[Marshal.PtrToStringUTF8((nint)name)!].Apply(owner, value);
+			FieldMetadata.Write(Factories[owner.GetType().FullName!].Fields, owner, Marshal.PtrToStringUTF8((nint)name)!, value);
 			return 0;
 		}
 		catch (Exception exception) { return Report(0, "Script field write", exception); }

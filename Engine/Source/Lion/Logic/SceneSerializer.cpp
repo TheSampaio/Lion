@@ -24,10 +24,12 @@ namespace Lion
 	// Concrete Serializer backed by a JSON object, bridging the engine's JSON to the abstract archive
 	// that components (built-in and user-defined) see. Constructed over a mutable node for serialize,
 	// or a const one for deserialize; only the matching direction is exercised in each case.
+	using EntityIndices = std::unordered_map<const Entity*, int32>;
+
 	class JsonSerializer : public Serializer
 	{
 	public:
-		explicit JsonSerializer(Json& node) : mWrite(&node), mRead(&node) {}
+		JsonSerializer(Json& node, const EntityIndices* indices) : mWrite(&node), mRead(&node), mIndices(indices) {}
 		explicit JsonSerializer(const Json& node) : mRead(&node) {}
 
 		void Write(const std::string& key, float32 value) override { (*mWrite)[key] = value; }
@@ -40,10 +42,26 @@ namespace Lion
 		bool ReadBool(const std::string& key, bool fallback) const override { return mRead->value(key, fallback); }
 		std::string ReadString(const std::string& key, const std::string& fallback) const override { return mRead->value(key, fallback); }
 
+		int32 IndexOf(const Entity* entity) const override
+		{
+			if (!mIndices) return -1;
+			const auto found = mIndices->find(entity);
+			return found != mIndices->end() ? found->second : -1;
+		}
+
 	private:
 		Json* mWrite = nullptr;
 		const Json* mRead = nullptr;
+		const EntityIndices* mIndices = nullptr;
 	};
+
+	// Resolves the entity links the components of 'owners' were loaded with, against 'entities' in saved order.
+	static void LinkReferences(const std::vector<Reference<Entity>>& owners, const std::vector<Reference<Entity>>& entities)
+	{
+		for (const auto& owner : owners)
+			for (const auto& component : owner->GetComponents())
+				component->LinkReferences(entities);
+	}
 
 	static BodyType BodyTypeFromString(const std::string& value)
 	{
@@ -114,7 +132,7 @@ namespace Lion
 	// Serializes one entity (name, transform and its ordered components) into a JSON node. Scene entries
 	// for Assembly instances stay compact: the definition lives in the asset while the scene owns placement
 	// and the instance-level visibility controlled by the Hierarchy eye.
-	static Json EntityToJson(const Reference<Entity>& entity, bool linkedReference)
+	static Json EntityToJson(const Reference<Entity>& entity, bool linkedReference, const EntityIndices* indices = nullptr)
 	{
 		Json node;
 
@@ -156,7 +174,7 @@ namespace Lion
 			Json entry;
 			entry["type"] = type;
 
-			JsonSerializer serializer(entry);
+			JsonSerializer serializer(entry, indices);
 			component->Serialize(serializer);
 
 			components.push_back(entry);
@@ -201,7 +219,7 @@ namespace Lion
 			if (IsAssemblyDescendant(entity.get()))
 				continue;
 
-			Json node = EntityToJson(entity, true);
+			Json node = EntityToJson(entity, true, &indices);
 
 			const auto parent = indices.find(entity->GetParent());
 			node["parent"] = (parent != indices.end()) ? parent->second : -1;
@@ -259,7 +277,7 @@ namespace Lion
 
 		for (const auto& entity : entities)
 		{
-			Json node = EntityToJson(entity, false);
+			Json node = EntityToJson(entity, false, &indices);
 			const auto parent = indices.find(entity->GetParent());
 			node["parent"] = parent != indices.end() ? parent->second : -1;
 			definition["entities"].push_back(std::move(node));
@@ -342,6 +360,8 @@ namespace Lion
 			index++;
 		}
 
+		// Links saved by scene entities count scene entries; an Assembly's own links were resolved inside it.
+		LinkReferences(roots, roots);
 		scene->AddBatch(entities);
 
 		return true;
@@ -538,8 +558,9 @@ namespace Lion
 		return true;
 	}
 
-	std::vector<Reference<Entity>> SceneSerializer::DeserializeEntityTreeDefinitionFromString(
-		const std::string& text)
+	// Builds an Assembly hierarchy with its entity links still pending, so a caller replacing the root can
+	// resolve them against the entity that takes its place.
+	static std::vector<Reference<Entity>> BuildEntityTree(const std::string& text)
 	{
 		Json definition;
 
@@ -590,13 +611,20 @@ namespace Lion
 		return entities;
 	}
 
+	std::vector<Reference<Entity>> SceneSerializer::DeserializeEntityTreeDefinitionFromString(const std::string& text)
+	{
+		std::vector<Reference<Entity>> entities = BuildEntityTree(text);
+		LinkReferences(entities, entities);
+		return entities;
+	}
+
 	bool SceneSerializer::DeserializeEntityTreeDefinitionInto(const Reference<Scene>& scene,
 		const Reference<Entity>& rootEntity, const std::string& text, bool preserveRootTransform)
 	{
 		if (!scene || !rootEntity)
 			return false;
 
-		std::vector<Reference<Entity>> definition = DeserializeEntityTreeDefinitionFromString(text);
+		std::vector<Reference<Entity>> definition = BuildEntityTree(text);
 
 		if (definition.empty())
 			return false;
@@ -624,8 +652,16 @@ namespace Lion
 				definition[index]->SetParent(replacement->second, false);
 
 			replacements.emplace(definition[index].get(), definition[index].get());
-			scene->Add(definition[index]);
 		}
+
+		// The live root stands where the definition's root was saved, for every link that named it. The root's
+		// own links travelled through text still pending, so they resolve here too.
+		std::vector<Reference<Entity>> linked = definition;
+		linked.front() = rootEntity;
+		LinkReferences(linked, linked);
+
+		for (size_t index = 1; index < definition.size(); ++index)
+			scene->Add(definition[index]);
 
 		return true;
 	}

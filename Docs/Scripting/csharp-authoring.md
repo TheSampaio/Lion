@@ -55,8 +55,12 @@ name and shown as a combo, so reordering or renumbering its members keeps saved 
 saved name the enum no longer has keeps the declared default and logs an error. The exact field name is the persistent scene key.
 Missing keys retain declared defaults. Renamed fields have new keys. Incompatible saved types report
 an error and reset that script's fields to defaults; explicit migration tooling is not implemented.
-Properties, readonly/static fields, flags enums, lists, entity/asset references and range/tooltips are not
-supported yet. Null strings serialize as empty strings.
+Fields of type Entity, a Behaviour or a native component (SpriteRenderer, RigidBody2D, ...) link to another
+entity of the scene: pick it in the combo, which lists only entities carrying that component, or drag it
+from the Hierarchy. Arrays and `List<T>` of any supported type are edited with a Size row and one row per
+element. A link to a destroyed entity reads as null, and links leaving the scene or Assembly being saved
+are not stored. Properties, readonly/static fields, flags enums, asset references and range/tooltips are
+not supported yet. Null strings serialize as empty strings.
 
 Keep constructors free of gameplay, Entity access, resource ownership and event subscriptions:
 Mane constructs a temporary unattached instance to obtain defaults. Initialize runtime behavior in

@@ -38,6 +38,9 @@ namespace Lion
 		std::vector<ScriptingDetail::ScriptField> mFields;
 		bool mReflecting = false;
 
+		void ReflectField(Reflector& reflector, ScriptingDetail::ScriptField& field, const std::string& name);
+		static void KeepPendingLinks(const std::vector<ScriptingDetail::ScriptField>& previous,
+			std::vector<ScriptingDetail::ScriptField>& current);
 		void Dispatch(int32 callback);
 		void DispatchContact(int32 phase, Entity& other);
 

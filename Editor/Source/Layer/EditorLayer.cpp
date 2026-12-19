@@ -28,6 +28,7 @@
 #include <Lion/Logic/ComponentRegistry.h>
 #include <Lion/Logic/Reflector.h>
 #include <Lion/Scripting/CSharpRuntime.h>
+#include <Lion/Scripting/ScriptField.h>
 #include <Lion/Render/RenderCommand.h>
 
 // For running the compile without a console flashing up (see RunCommand). windowsx.h defines IsMaximized
@@ -1851,6 +1852,8 @@ namespace
 		FieldSetter(const char8* name, bool value) : mName(name), mKind(Kind::Bool), mBool(value) {}
 		FieldSetter(const char8* name, const std::string& value) : mName(name), mKind(Kind::String), mString(value) {}
 		FieldSetter(const char8* name, const Vector& value) : mName(name), mKind(Kind::Vector), mVector(value) {}
+		FieldSetter(const char8* name, const EntityReference& value) : mName(name), mKind(Kind::Entity), mEntity(value) {}
+		static FieldSetter ListCount(const char8* name, int32 count) { FieldSetter setter(name, count); setter.mKind = Kind::ListCount; return setter; }
 
 		void Field(const char8* name, float32& value) override     { if (Matches(name, Kind::Float))  value = mFloat; }
 		void Field(const char8* name, int32& value) override       { if (Matches(name, Kind::Int))    value = mInt; }
@@ -1858,9 +1861,17 @@ namespace
 		void Field(const char8* name, std::string& value) override { if (Matches(name, Kind::String)) value = mString; }
 		void Field(const char8* name, Vector& value) override      { if (Matches(name, Kind::Vector)) value = mVector; }
 		void FieldAsset(const char8* name, std::string& path) override { if (Matches(name, Kind::String)) path = mString; }
+		void FieldEntity(const char8* name, EntityReference& value, const std::string&) override { if (Matches(name, Kind::Entity)) value = mEntity; }
+
+		// Only the list being resized needs its count changed; its elements are walked to reach nested names.
+		bool BeginList(const char8* name, int32& count) override
+		{
+			if (Matches(name, Kind::ListCount)) count = mInt;
+			return true;
+		}
 
 	private:
-		enum class Kind { Float, Int, Bool, String, Vector };
+		enum class Kind { Float, Int, Bool, String, Vector, Entity, ListCount };
 
 		bool Matches(const char8* name, Kind kind) const { return kind == mKind && mName == name; }
 
@@ -1872,6 +1883,7 @@ namespace
 		bool mBool = false;
 		std::string mString;
 		Vector mVector;
+		EntityReference mEntity;
 	};
 
 	bool ContainsNoCase(const std::string& haystack, const std::string& needle)
@@ -6353,11 +6365,131 @@ void EditorLayer::ApplyReflectedField(const std::string& typeName, const char8* 
 	ApplyReflectorToSelection(typeName, setter);
 }
 
+void EditorLayer::ApplyReflectedField(const std::string& typeName, const char8* field, const EntityReference& value)
+{
+	FieldSetter setter(field, value);
+	ApplyReflectorToSelection(typeName, setter);
+}
+
+void EditorLayer::ApplyReflectedListCount(const std::string& typeName, const char8* field, int32 count)
+{
+	FieldSetter setter = FieldSetter::ListCount(field, count);
+	ApplyReflectorToSelection(typeName, setter);
+}
+
+const char8* EditorLayer::InspectorReflector::Label(const char8* name)
+{
+	const std::string_view text(name);
+	const size_t open = text.rfind('[');
+	if (open == std::string_view::npos || !text.ends_with(']'))
+		return name;
+
+	mLabel = "Element " + std::string(text.substr(open + 1, text.size() - open - 2));
+	return mLabel.c_str();
+}
+
+void EditorLayer::InspectorReflector::FieldEntity(const char8* name, EntityReference& value, const std::string& component)
+{
+	mDrew = true;
+
+	const Reference<Entity> target = value.target.lock();
+	const std::string preview = target ? target->GetName() : "None";
+
+	ImGui::PushID(name);
+	PropertyLabel(Label(name));
+
+	// Only entities that carry what the field needs are offered, whether picked or dropped.
+	const auto accepts = [&](const Entity& entity) { return !entity.IsFolder() && (component.empty() || entity.HasComponentByName(component)); };
+	std::optional<Reference<Entity>> chosen;
+
+	if (BeginCompactCombo("##value", preview.c_str()))
+	{
+		if (ImGui::Selectable("None", !target))
+			chosen = Reference<Entity>();
+
+		for (const auto& entity : mEditor.mScene->GetEntities())
+		{
+			if (!accepts(*entity))
+				continue;
+
+			ImGui::PushID(entity.get());
+			if (ImGui::Selectable(entity->GetName().c_str(), entity == target))
+				chosen = entity;
+			ImGui::PopID();
+		}
+
+		ImGui::EndCombo();
+	}
+
+	if (ImGui::BeginDragDropTarget())
+	{
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("LN_ENTITY"))
+		{
+			const Entity* dropped = *static_cast<Entity* const*>(payload->Data);
+			for (const auto& entity : mEditor.mScene->GetEntities())
+				if (entity.get() == dropped && accepts(*entity))
+					chosen = entity;
+		}
+
+		ImGui::EndDragDropTarget();
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##reset", target != nullptr))
+		chosen = Reference<Entity>();
+
+	if (chosen && *chosen != target)
+	{
+		mEditor.RecordSnapshot();
+		value.target = *chosen;
+		value.savedIndex = -1;
+		mEditor.ApplyReflectedField(mTypeName, name, value);
+	}
+
+	ImGui::PopID();
+}
+
+bool EditorLayer::InspectorReflector::BeginList(const char8* name, int32& count)
+{
+	mDrew = true;
+	ImGui::PushID(name);
+
+	// Elements keep the Inspector's label column rather than indenting under the list, so their values line up
+	// with every other field's.
+	const bool open = ImGui::TreeNodeEx("##list", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen
+		| ImGuiTreeNodeFlags_NoTreePushOnOpen, "%s", Label(name));
+	if (!open)
+	{
+		ImGui::PopID();
+		return false;
+	}
+
+	int32 size = count;
+	PropertyLabel("Size");
+	if (ImGui::DragInt("##size", &size, 0.1f, 0, ScriptingDetail::kMaxListLength))
+	{
+		count = std::clamp(size, 0, ScriptingDetail::kMaxListLength);
+		mEditor.ApplyReflectedListCount(mTypeName, name, count);
+	}
+
+	if (ImGui::IsItemActivated()) mEditor.BeginEdit();
+	if (ImGui::IsItemDeactivatedAfterEdit()) mEditor.CommitEdit();
+
+	SameLineRowEnd();
+	ResetToDefaultButton("##reset", false);
+	return true;
+}
+
+void EditorLayer::InspectorReflector::EndList()
+{
+	ImGui::PopID();
+}
+
 void EditorLayer::InspectorReflector::FieldVector2(const char8* name, float32& x, float32& y)
 {
 	mDrew = true;
 	float32 values[] = { x, y };
-	if (mEditor.DrawVectorControl(name, values, 2, 0.1f, 0.0f))
+	if (mEditor.DrawVectorControl(Label(name), values, 2, 0.1f, 0.0f))
 	{
 		x = values[0];
 		y = values[1];
@@ -6384,7 +6516,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, float32& value)
 	}
 
 	// No range and no default: the component said it was a number, not what a sensible one would be.
-	if (mEditor.DrawFloatProperty(name, value, 0.1f, 0.0f, 0.0f, std::nullopt))
+	if (mEditor.DrawFloatProperty(Label(name), value, 0.1f, 0.0f, 0.0f, std::nullopt))
 		mEditor.ApplyReflectedField(mTypeName, name, value);
 }
 
@@ -6393,7 +6525,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, int32& value)
 	mDrew = true;
 
 	ImGui::PushID(name);
-	PropertyLabel(name);
+	PropertyLabel(Label(name));
 
 	if (ImGui::DragInt("##value", &value))
 		mEditor.ApplyReflectedField(mTypeName, name, value);
@@ -6420,7 +6552,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, bool& value)
 	mDrew = true;
 
 	ImGui::PushID(name);
-	PropertyLabel(name);
+	PropertyLabel(Label(name));
 
 	if (ImGui::Checkbox("##value", &value))
 	{
@@ -6443,7 +6575,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, std::string& valu
 		int32 selected = value == "Master" ? 0 : (value == "Music" ? 2 : 1);
 
 		ImGui::PushID(name);
-		PropertyLabel(name);
+		PropertyLabel(Label(name));
 
 		if (CompactCombo("##value", selected, buses, IM_ARRAYSIZE(buses)))
 		{
@@ -6463,7 +6595,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, std::string& valu
 	buffer[length] = '\0';
 
 	ImGui::PushID(name);
-	PropertyLabel(name);
+	PropertyLabel(Label(name));
 
 	if (ImGui::InputText("##value", buffer, sizeof(buffer)))
 		value = buffer;
@@ -6494,7 +6626,7 @@ void EditorLayer::InspectorReflector::FieldChoice(const char8* name, std::string
 	int32 selected = found == options.end() ? 0 : static_cast<int32>(found - options.begin());
 
 	ImGui::PushID(name);
-	PropertyLabel(name);
+	PropertyLabel(Label(name));
 
 	if (CompactCombo("##value", selected, items.data(), static_cast<int32>(items.size())))
 	{

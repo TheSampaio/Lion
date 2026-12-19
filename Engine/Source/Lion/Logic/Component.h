@@ -106,6 +106,10 @@ namespace Lion
 		LION_API virtual void Serialize(Serializer& serializer) const;
 		LION_API virtual void Deserialize(const Serializer& serializer);
 
+		// Resolves the entity links Deserialize left pending against the entities loaded with it, in their saved
+		// order. Loaders call it once every entity exists and before any of them wakes.
+		LION_API void LinkReferences(const std::vector<Reference<Entity>>& entities);
+
 		friend Entity;
 
 	private:

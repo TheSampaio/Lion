@@ -47,7 +47,12 @@ namespace Lion
 {
 	namespace
 	{
-		constexpr uint32 kAbiVersion = 8;
+		constexpr uint32 kAbiVersion = 9;
+
+		// Native component kinds as the managed SDK numbers them, by registered name.
+		constexpr const char8* kNativeComponentNames[] = { "TextRenderer", "SpriteRenderer", "Camera2D",
+			"RigidBody2D", "BoxCollider2D", "CircleCollider2D", "AudioPlayer", "ParticleComponent",
+			"PostProcessingComponent", "Button", "CheckBox", "ComboBox", "ProgressBar", "WidgetAnchor" };
 		constexpr int32 kSuccess = 0;
 		constexpr int32 kInvalidLifetime = 1;
 		constexpr int32 kWrongThread = 2;
@@ -101,16 +106,20 @@ namespace Lion
 			int32 (*hostCommand)(int32, float32*, char8*, int32, int32*);
 		};
 
+		// A list crosses as a header naming its element kind and count, then one value per element named
+		// "name[index]". An entity link crosses as its handle; 'options' names the component it requires.
 		struct FieldValue
 		{
 			int32 kind;
+			int32 elementKind;
 			float32 number;
 			int32 integer;
 			float32 x, y;
+			uint64 handle;
 			const char8* text;
-			const char8* options;  // Newline-separated names of a choice field; null for other kinds.
+			const char8* options;  // Newline-separated choice names, or a link's required component; may be null.
 		};
-		static_assert(sizeof(FieldValue) == 40);
+		static_assert(sizeof(FieldValue) == 48);
 		using ReceiveField = int32 (*)(void*, const char8*, const FieldValue*);
 		using ReceiveType = int32 (*)(void*, const char8*);
 
@@ -206,33 +215,75 @@ namespace Lion
 			catch (...) { return kFailure; }
 		}
 
+		Reference<Entity> FindEntity(uint64 handle);
+		uint64 EntityToken(const Reference<Entity>& entity);
+
+		// Choice names, or the component a link requires: managed code names a native component by kind.
+		bool ReadOptions(ScriptingDetail::FieldKind kind, const char8* text, ScriptingDetail::ScriptField& field)
+		{
+			using ScriptingDetail::FieldKind;
+			std::string_view names = text ? text : "";
+			if (kind == FieldKind::Entity)
+			{
+				if (names.starts_with('#'))
+				{
+					const int32 index = std::atoi(std::string(names.substr(1)).c_str());
+					if (index < 0 || index >= static_cast<int32>(std::size(kNativeComponentNames))) return false;
+					field.component = kNativeComponentNames[index];
+				}
+				else field.component = names;
+				return true;
+			}
+			if (kind != FieldKind::Choice) return true;
+			while (!names.empty())
+			{
+				const size_t end = names.find('\n');
+				field.options.emplace_back(names.substr(0, end));
+				names = end == std::string_view::npos ? std::string_view() : names.substr(end + 1);
+			}
+			return !field.options.empty();
+		}
+
 		int32 CollectField(void* context, const char8* name, const FieldValue* value)
 		{
 			try
 			{
-				if (!context || !name || !value || value->kind < 0 || value->kind > 5
+				using ScriptingDetail::FieldKind;
+				if (!context || !name || !value || value->kind < 0 || value->kind > 7
 					|| !std::isfinite(value->number) || !std::isfinite(value->x) || !std::isfinite(value->y))
 					return kFailure;
-				ScriptingDetail::ScriptField field;
-				field.name = name;
-				field.kind = static_cast<ScriptingDetail::FieldKind>(value->kind);
+				auto& fields = *static_cast<std::vector<ScriptingDetail::ScriptField>*>(context);
+
+				// An element follows its list's header, which counted how many come.
+				ScriptingDetail::ScriptField* list = !fields.empty() && fields.back().kind == FieldKind::List
+					&& fields.back().elements.size() < static_cast<size_t>(fields.back().integer) ? &fields.back() : nullptr;
+				const std::string expected = list ? list->name + "[" + std::to_string(list->elements.size()) + "]" : std::string();
+				if (list && (expected != name || value->kind != static_cast<int32>(list->elementKind)))
+					return kFailure;
+
+				ScriptingDetail::ScriptField field = list ? list->Element() : ScriptingDetail::ScriptField();
+				field.name = list ? std::string() : std::string(name);
+				field.kind = static_cast<FieldKind>(value->kind);
 				field.number = value->number;
 				field.integer = value->integer;
 				field.x = value->x;
 				field.y = value->y;
 				field.text = value->text ? value->text : "";
-				if (field.kind == ScriptingDetail::FieldKind::Choice)
+				if (field.kind == FieldKind::Entity)
+					field.reference.target = value->handle != 0 ? FindEntity(value->handle) : nullptr;
+				if (field.kind == FieldKind::List)
 				{
-					std::string_view names = value->options ? value->options : "";
-					while (!names.empty())
-					{
-						const size_t end = names.find('\n');
-						field.options.emplace_back(names.substr(0, end));
-						names = end == std::string_view::npos ? std::string_view() : names.substr(end + 1);
-					}
-					if (field.options.empty()) return kFailure;
+					if (list || value->elementKind < 0 || value->elementKind > 7 || value->elementKind == static_cast<int32>(FieldKind::List)
+						|| value->integer < 0 || value->integer > ScriptingDetail::kMaxListLength)
+						return kFailure;
+					field.elementKind = static_cast<FieldKind>(value->elementKind);
+					field.elements.reserve(static_cast<size_t>(value->integer));
+					if (!ReadOptions(field.elementKind, value->options, field)) return kFailure;
 				}
-				static_cast<std::vector<ScriptingDetail::ScriptField>*>(context)->push_back(std::move(field));
+				else if (!list && !ReadOptions(field.kind, value->options, field)) return kFailure;
+
+				if (list) list->elements.push_back(std::move(field));
+				else fields.push_back(std::move(field));
 				return kSuccess;
 			}
 			catch (...) { return kFailure; }
@@ -702,11 +753,8 @@ namespace Lion
 				Component* component = NativeComponent(entity, kind);
 				if (operation == 0)
 				{
-					static constexpr const char8* names[] = { "TextRenderer", "SpriteRenderer", "Camera2D",
-						"RigidBody2D", "BoxCollider2D", "CircleCollider2D", "AudioPlayer", "ParticleComponent",
-						"PostProcessingComponent", "Button", "CheckBox", "ComboBox", "ProgressBar", "WidgetAnchor" };
 					values[0] = component ? 0.0f : 1.0f;
-					return component || entity.AddComponentByName(names[kind]) ? kSuccess : kFailure;
+					return component || entity.AddComponentByName(kNativeComponentNames[kind]) ? kSuccess : kFailure;
 				}
 				if (!component) return kInvalidLifetime;
 				if (operation == 1) { component->OnAwake(); return kSuccess; }
@@ -1549,17 +1597,34 @@ namespace Lion
 		return true;
 	}
 
+	static int32 WriteField(uint64 instance, const std::string& name, const ScriptingDetail::ScriptField& field)
+	{
+		using ScriptingDetail::FieldKind;
+		uint64 handle = 0;
+		if (field.kind == FieldKind::Entity)
+			if (const Reference<Entity> target = field.reference.target.lock())
+				handle = EntityToken(target);
+
+		const int32 count = field.kind == FieldKind::List ? static_cast<int32>(field.elements.size()) : field.integer;
+		const FieldValue value = { static_cast<int32>(field.kind), static_cast<int32>(field.elementKind), field.number, count,
+			field.x, field.y, handle, field.text.c_str(), nullptr };
+		if (State().managed.writeField(instance, name.c_str(), &value) != kSuccess)
+			return kFailure;
+
+		for (size_t index = 0; index < field.elements.size(); index++)
+			if (WriteField(instance, name + "[" + std::to_string(index) + "]", field.elements[index]) != kSuccess)
+				return kFailure;
+
+		return kSuccess;
+	}
+
 	bool CSharpRuntime::WriteFields(uint64 instance, const std::vector<ScriptingDetail::ScriptField>& fields)
 	{
 		if (instance == 0 || CheckRuntime() != kSuccess)
 			return false;
 		for (const auto& field : fields)
-		{
-			const FieldValue value = { static_cast<int32>(field.kind), field.number, field.integer,
-				field.x, field.y, field.text.c_str(), nullptr };
-			if (State().managed.writeField(instance, field.name.c_str(), &value) != kSuccess)
+			if (WriteField(instance, field.name, field) != kSuccess)
 				return false;
-		}
 		return true;
 	}
 

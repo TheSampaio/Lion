@@ -85,47 +85,86 @@ namespace Lion
 		};
 		ReflectionGuard guard { mReflecting, mReflecting };
 		if (!mReflecting && mInstance != 0 && !mFields.empty())
-			CSharpRuntime::ReadFields(mInstance, mFields);
+		{
+			// Managed code knows only resolved links; one still waiting for its scene to finish loading lives
+			// here alone, and must survive the refresh.
+			std::vector<ScriptingDetail::ScriptField> previous = std::move(mFields);
+			if (!CSharpRuntime::ReadFields(mInstance, mFields))
+				mFields = std::move(previous);
+			else
+				KeepPendingLinks(previous, mFields);
+		}
 		mReflecting = true;
 
 		for (auto& field : mFields)
-		{
-			using ScriptingDetail::FieldKind;
-			switch (field.kind)
-			{
-				case FieldKind::Float: reflector.Field(field.name.c_str(), field.number); break;
-				case FieldKind::Int: reflector.Field(field.name.c_str(), field.integer); break;
-				case FieldKind::String: reflector.Field(field.name.c_str(), field.text); break;
-				case FieldKind::Bool:
-				{
-					bool value = field.integer != 0;
-					reflector.Field(field.name.c_str(), value);
-					field.integer = value ? 1 : 0;
-					break;
-				}
-				case FieldKind::Vector2:
-				{
-					reflector.FieldVector2(field.name.c_str(), field.x, field.y);
-					break;
-				}
-				case FieldKind::Choice:
-				{
-					// A saved or typed name the enum no longer has would fail in managed code; keep the
-					// last valid one instead, and say why.
-					std::string value = field.text;
-					reflector.FieldChoice(field.name.c_str(), value, field.options);
-					if (std::find(field.options.begin(), field.options.end(), value) != field.options.end())
-						field.text = value;
-					else
-						Log::Console(LogLevel::Error, "[C#] '" + value + "' is not an option of '" + mScriptTypeName
-							+ "." + field.name + "'; kept '" + field.text + "'.");
-					break;
-				}
-			}
-		}
+			ReflectField(reflector, field, field.name);
 
 		if (mInstance != 0 && !mFields.empty())
 			CSharpRuntime::WriteFields(mInstance, mFields);
+	}
+
+	void CSharpScript::KeepPendingLinks(const std::vector<ScriptingDetail::ScriptField>& previous,
+		std::vector<ScriptingDetail::ScriptField>& current)
+	{
+		for (size_t index = 0; index < std::min(previous.size(), current.size()); index++)
+		{
+			const auto& before = previous[index];
+			auto& after = current[index];
+			if (before.name != after.name || before.kind != after.kind)
+				continue;
+
+			if (after.kind == ScriptingDetail::FieldKind::Entity && before.reference.savedIndex >= 0 && after.reference.target.expired())
+				after.reference.savedIndex = before.reference.savedIndex;
+			else if (after.kind == ScriptingDetail::FieldKind::List)
+				KeepPendingLinks(before.elements, after.elements);
+		}
+	}
+
+	void CSharpScript::ReflectField(Reflector& reflector, ScriptingDetail::ScriptField& field, const std::string& name)
+	{
+		using ScriptingDetail::FieldKind;
+		switch (field.kind)
+		{
+			case FieldKind::Float: reflector.Field(name.c_str(), field.number); break;
+			case FieldKind::Int: reflector.Field(name.c_str(), field.integer); break;
+			case FieldKind::String: reflector.Field(name.c_str(), field.text); break;
+			case FieldKind::Bool:
+			{
+				bool value = field.integer != 0;
+				reflector.Field(name.c_str(), value);
+				field.integer = value ? 1 : 0;
+				break;
+			}
+			case FieldKind::Vector2: reflector.FieldVector2(name.c_str(), field.x, field.y); break;
+			case FieldKind::Choice:
+			{
+				// A saved or typed name the enum no longer has would fail in managed code; keep the
+				// last valid one instead, and say why.
+				std::string value = field.text;
+				reflector.FieldChoice(name.c_str(), value, field.options);
+				if (std::find(field.options.begin(), field.options.end(), value) != field.options.end())
+					field.text = value;
+				else
+					Log::Console(LogLevel::Error, "[C#] '" + value + "' is not an option of '" + mScriptTypeName
+						+ "." + name + "'; kept '" + field.text + "'.");
+				break;
+			}
+			case FieldKind::Entity: reflector.FieldEntity(name.c_str(), field.reference, field.component); break;
+			case FieldKind::List:
+			{
+				int32 count = static_cast<int32>(field.elements.size());
+				const bool visit = reflector.BeginList(name.c_str(), count);
+				field.elements.resize(static_cast<size_t>(std::clamp(count, 0, ScriptingDetail::kMaxListLength)), field.Element());
+				if (!visit)
+					break;
+
+				for (size_t index = 0; index < field.elements.size(); index++)
+					ReflectField(reflector, field.elements[index], name + "[" + std::to_string(index) + "]");
+
+				reflector.EndList();
+				break;
+			}
+		}
 	}
 
 	void CSharpScript::Deserialize(const Serializer& serializer)

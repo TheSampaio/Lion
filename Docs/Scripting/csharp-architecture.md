@@ -63,7 +63,7 @@ without a managed runtime. Native hosting declarations are private, limited to t
 x64 ABI, and must be checked against the SDK headers when extending the host.
 
 The permanent SDK bootstrap returns unmanaged function pointers and accepts a size/version-tagged
-native function table. Both sides validate the entire v8 table before binding (240-byte native table,
+native function table. Both sides validate the entire v9 table before binding (240-byte native table,
 104-byte managed table on Windows x64). Calls use fixed-width
 values, UTF-8 at setup/error boundaries, status codes, and plain sequential structs. No STL, GLM,
 JSON, object references, exceptions, or allocator ownership cross this boundary.
@@ -177,7 +177,14 @@ keys and the shared two-axis Inspector control. Non-flags enums use Reflector::F
 stores the option name, the Inspector draws the shared compact combo, and the adapter rejects a name
 the enum lacks rather than passing it to managed code. Private/inherited fields are supported; readonly,
 static, hidden duplicate names and unsupported types fail discovery with a field-specific diagnostic.
-Properties, flags enums, references, lists and additional attributes are not implemented. Renaming fields
+Entity, Behaviour and native component fields are links (Reflector::FieldEntity): the Inspector offers the
+scene's entities that carry the required component and accepts a drop from the Hierarchy, the archive
+stores the target's index among the entities saved together, and loaders resolve every link once all
+entities exist and before any wakes. A link is a weak reference; a destroyed target reads as null. Arrays
+and List<T> of any supported type except another list use Reflector::BeginList: `Name.count` plus one
+`Name[index]` key per element. Properties, flags enums and additional attributes are not implemented, and
+a link to an entity outside what is saved together (another scene, inside an Assembly instance, or an
+entity copied to the clipboard) is not saved. Renaming fields
 changes their saved keys; incompatible saved types report an error and restore the script's defaults.
 Null strings round-trip as empty strings. Reflection is acceptable at load, not in update loops.
 
