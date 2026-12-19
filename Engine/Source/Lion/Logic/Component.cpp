@@ -72,6 +72,11 @@ namespace Lion
 		};
 	}
 
+	void Reflector::FieldChoice(const char8* name, std::string& value, const std::vector<std::string>&)
+	{
+		Field(name, value);
+	}
+
 	void Reflector::FieldVector2(const char8* name, float32& x, float32& y)
 	{
 		Vector value(x, y, 0.0f);

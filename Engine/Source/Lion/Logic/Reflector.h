@@ -40,5 +40,10 @@ namespace Lion
 		// gives it a browse button and takes a drop from the Content Browser, which is the difference
 		// between choosing a sprite and spelling one.
 		virtual void FieldAsset(const char8* name, std::string& path) = 0;
+
+		// A field holding one of a fixed set of names, such as a C# enum. It is stored by name, so reordering
+		// the options never changes what a saved scene means; the editor offers the names in a combo. The
+		// default adapts to the string Field, so existing custom Reflectors remain source-compatible.
+		virtual LION_API void FieldChoice(const char8* name, std::string& value, const std::vector<std::string>& options);
 	};
 }

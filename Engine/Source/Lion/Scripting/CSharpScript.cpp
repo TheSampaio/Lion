@@ -94,6 +94,19 @@ namespace Lion
 					reflector.FieldVector2(field.name.c_str(), field.x, field.y);
 					break;
 				}
+				case FieldKind::Choice:
+				{
+					// A saved or typed name the enum no longer has would fail in managed code; keep the
+					// last valid one instead, and say why.
+					std::string value = field.text;
+					reflector.FieldChoice(field.name.c_str(), value, field.options);
+					if (std::find(field.options.begin(), field.options.end(), value) != field.options.end())
+						field.text = value;
+					else
+						Log::Console(LogLevel::Error, "[C#] '" + value + "' is not an option of '" + mScriptTypeName
+							+ "." + field.name + "'; kept '" + field.text + "'.");
+					break;
+				}
 			}
 		}
 

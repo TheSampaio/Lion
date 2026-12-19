@@ -68,7 +68,7 @@ internal static unsafe class ScriptRuntime
 	{
 		try
 		{
-			if (managed == null || managed->Version != 5 || managed->Size != sizeof(ManagedFunctions)
+			if (managed == null || managed->Version != 6 || managed->Size != sizeof(ManagedFunctions)
 				|| !NativeApi.Bind(native))
 			{
 				return 1;

@@ -431,3 +431,12 @@ public sealed class InputBindingProbe : Behaviour
 		throw new Exception($"Expected {typeof(T).Name}.");
 	}
 }
+
+public enum ProbeMode { Slow, Fast, Reverse }
+
+/// <summary>An editable enum saved by name; Awake reports the chosen option through Scale.</summary>
+public sealed class ChoiceProbe : Behaviour
+{
+	[Editable] public ProbeMode Mode = ProbeMode.Fast;
+	public override void OnAwake() => Transform.Scale = new Vector2((int)Mode + 1);
+}

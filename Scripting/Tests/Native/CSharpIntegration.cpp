@@ -47,6 +47,28 @@ namespace
 		AuthoringEdit mEdit;
 	};
 
+	class ChoiceEdit final : public Reflector
+	{
+	public:
+		explicit ChoiceEdit(std::string replacement) : mReplacement(std::move(replacement)) {}
+		void Field(const char8*, float32&) override {}
+		void Field(const char8*, int32&) override {}
+		void Field(const char8*, bool&) override {}
+		void Field(const char8*, std::string&) override {}
+		void Field(const char8*, Vector&) override {}
+		void FieldAsset(const char8*, std::string&) override {}
+		void FieldChoice(const char8*, std::string& value, const std::vector<std::string>& choices) override
+		{
+			options = choices;
+			seen = value;
+			value = mReplacement;
+		}
+		std::vector<std::string> options;
+		std::string seen;
+	private:
+		std::string mReplacement;
+	};
+
 	void Require(bool condition, const std::string& message)
 	{
 		if (!condition)
@@ -179,6 +201,28 @@ int main(int argc, const char* argv[])
 			"Incompatible field data did not restore managed defaults.");
 		authored->Clear();
 		CSharpRuntime::SetGameplayActive(true);
+
+		// Enum fields are saved by option name and offered to the Inspector as a choice.
+		CSharpRuntime::SetGameplayActive(false);
+		Reference<Scene> choices = MakeReference<Scene>();
+		Reference<Entity> chooser = MakeReference<Entity>();
+		chooser->AddComponentByName("Lion.Scripting.Tests.ChoiceProbe");
+		choices->Add(chooser);
+		ChoiceEdit choice("Reverse");
+		chooser->GetComponents().front()->Reflect(choice);
+		Require(choice.options == std::vector<std::string>{ "Slow", "Fast", "Reverse" } && choice.seen == "Fast",
+			"Enum options or default were not described.");
+		const std::string chosen = SceneSerializer::SerializeToString(choices);
+		Require(chosen.find("\"Mode\": \"Reverse\"") != std::string::npos, "Enum field was not saved by name: " + chosen);
+		CSharpRuntime::SetGameplayActive(true);
+		Require(SceneSerializer::DeserializeFromString(choices, chosen), "Enum scene reconstruction failed.");
+		Require(choices->GetEntities().front()->GetTransform()->GetScale() == Vector2(3), "Saved enum name was not applied before Awake.");
+		std::string renamed = chosen;
+		renamed.replace(renamed.find("\"Reverse\""), 9, "\"Missing\"");
+		Require(SceneSerializer::DeserializeFromString(choices, renamed), "Unknown enum name crashed reconstruction.");
+		Require(choices->GetEntities().front()->GetTransform()->GetScale() == Vector2(2),
+			"An unknown saved enum name did not fall back to the default.");
+		choices->Clear();
 
 		Reference<Scene> scene = MakeReference<Scene>();
 		const auto renderScene = MakeReference<Scene>();

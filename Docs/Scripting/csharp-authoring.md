@@ -49,11 +49,13 @@ public sealed class Mover : Behaviour
 }
 ```
 
-Only marked mutable instance fields participate. Supported types are float, int, bool, string and
-Vector2; private and inherited fields work too. The exact field name is the persistent scene key.
+Only marked mutable instance fields participate. Supported types are float, int, bool, string,
+Vector2 and enums without `[Flags]`; private and inherited fields work too. An enum is saved by option
+name and shown as a combo, so reordering or renumbering its members keeps saved scenes meaningful; a
+saved name the enum no longer has keeps the declared default and logs an error. The exact field name is the persistent scene key.
 Missing keys retain declared defaults. Renamed fields have new keys. Incompatible saved types report
 an error and reset that script's fields to defaults; explicit migration tooling is not implemented.
-Properties, readonly/static fields, enums, lists, entity/asset references and range/tooltips are not
+Properties, readonly/static fields, flags enums, lists, entity/asset references and range/tooltips are not
 supported yet. Null strings serialize as empty strings.
 
 Keep constructors free of gameplay, Entity access, resource ownership and event subscriptions:

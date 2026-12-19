@@ -47,7 +47,7 @@ namespace Lion
 {
 	namespace
 	{
-		constexpr uint32 kAbiVersion = 5;
+		constexpr uint32 kAbiVersion = 6;
 		constexpr int32 kSuccess = 0;
 		constexpr int32 kInvalidLifetime = 1;
 		constexpr int32 kWrongThread = 2;
@@ -108,8 +108,9 @@ namespace Lion
 			int32 integer;
 			float32 x, y;
 			const char8* text;
+			const char8* options;  // Newline-separated names of a choice field; null for other kinds.
 		};
-		static_assert(sizeof(FieldValue) == 32);
+		static_assert(sizeof(FieldValue) == 40);
 		using ReceiveField = int32 (*)(void*, const char8*, const FieldValue*);
 		using ReceiveType = int32 (*)(void*, const char8*);
 
@@ -184,7 +185,7 @@ namespace Lion
 		{
 			try
 			{
-				if (!context || !name || !value || value->kind < 0 || value->kind > 4
+				if (!context || !name || !value || value->kind < 0 || value->kind > 5
 					|| !std::isfinite(value->number) || !std::isfinite(value->x) || !std::isfinite(value->y))
 					return kFailure;
 				ScriptingDetail::ScriptField field;
@@ -195,6 +196,17 @@ namespace Lion
 				field.x = value->x;
 				field.y = value->y;
 				field.text = value->text ? value->text : "";
+				if (field.kind == ScriptingDetail::FieldKind::Choice)
+				{
+					std::string_view names = value->options ? value->options : "";
+					while (!names.empty())
+					{
+						const size_t end = names.find('\n');
+						field.options.emplace_back(names.substr(0, end));
+						names = end == std::string_view::npos ? std::string_view() : names.substr(end + 1);
+					}
+					if (field.options.empty()) return kFailure;
+				}
 				static_cast<std::vector<ScriptingDetail::ScriptField>*>(context)->push_back(std::move(field));
 				return kSuccess;
 			}
@@ -1410,7 +1422,7 @@ namespace Lion
 		for (const auto& field : fields)
 		{
 			const FieldValue value = { static_cast<int32>(field.kind), field.number, field.integer,
-				field.x, field.y, field.text.c_str() };
+				field.x, field.y, field.text.c_str(), nullptr };
 			if (State().managed.writeField(instance, field.name.c_str(), &value) != kSuccess)
 				return false;
 		}

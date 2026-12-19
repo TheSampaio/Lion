@@ -1,4 +1,4 @@
-# Native gameplay coverage — 0.48.0
+# Native gameplay coverage — 0.49.0
 
 The C# SDK forwards gameplay to Lion's existing native owners. It is not a second engine and does
 not expose raw Box2D IDs, GPU buffers or DLL pointers. This is gameplay coverage, not literal parity
@@ -45,8 +45,8 @@ teleports the physics body; changing Transform alone does not replace simulation
 
 ## Explicit boundaries
 
-- Editor fields on managed scripts still support float/int/bool/string/Vector2, not arbitrary
-  collections, enums or object references. Runtime C# may use normal .NET data structures.
+- Editor fields on managed scripts support float/int/bool/string/Vector2 and non-flags enums, not
+  arbitrary collections or object references. Runtime C# may use normal .NET data structures.
 - Named action maps are authored in Mane/assets. At runtime, InputAction.SetBindings replaces one
   action's bindings, Input.TryGetPressedBinding captures the next press for a rebinding screen, and
   SaveBindings/LoadBindings exchange the whole map as JSON the game persists itself; ResetBindings

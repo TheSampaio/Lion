@@ -63,7 +63,7 @@ without a managed runtime. Native hosting declarations are private, limited to t
 x64 ABI, and must be checked against the SDK headers when extending the host.
 
 The permanent SDK bootstrap returns unmanaged function pointers and accepts a size/version-tagged
-native function table. Both sides validate the entire v5 table before binding (240-byte native table,
+native function table. Both sides validate the entire v6 table before binding (240-byte native table,
 96-byte managed table on Windows x64). Calls use fixed-width
 values, UTF-8 at setup/error boundaries, status codes, and plain sequential structs. No STL, GLM,
 JSON, object references, exceptions, or allocator ownership cross this boundary.
@@ -154,9 +154,11 @@ property access and update dispatch allocate no wrappers. Input names are intern
 Use the full script type name in the registry; never persist a native address, DLL type index, language
 tag, or machine path. `[Editable]` opts mutable instance fields into cached metadata. Float, int, bool,
 string and Vector2 map to the existing abstract Reflector/Serializer. Vector2 uses `.x`/`.y` archive
-keys and the shared two-axis Inspector control. Private/inherited fields are supported; readonly,
+keys and the shared two-axis Inspector control. Non-flags enums use Reflector::FieldChoice: the archive
+stores the option name, the Inspector draws the shared compact combo, and the adapter rejects a name
+the enum lacks rather than passing it to managed code. Private/inherited fields are supported; readonly,
 static, hidden duplicate names and unsupported types fail discovery with a field-specific diagnostic.
-Properties, enums, references, lists and additional attributes are not implemented. Renaming fields
+Properties, flags enums, references, lists and additional attributes are not implemented. Renaming fields
 changes their saved keys; incompatible saved types report an error and restore the script's defaults.
 Null strings round-trip as empty strings. Reflection is acceptable at load, not in update loops.
 

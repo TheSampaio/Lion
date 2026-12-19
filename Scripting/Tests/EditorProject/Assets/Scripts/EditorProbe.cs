@@ -3,6 +3,8 @@ using Lion.Engine;
 
 namespace Game;
 
+public enum ProbeMotion { Sine, Still }
+
 public sealed class EditorProbe : Behaviour
 {
 	[Editable] public float Speed = 120;
@@ -10,6 +12,7 @@ public sealed class EditorProbe : Behaviour
 	[Editable] public bool Moving = true;
 	[Editable] public string Caption = "C# authoring";
 	[Editable] public Vector2 Direction = Vector2.UnitX;
+	[Editable] public ProbeMotion Motion = ProbeMotion.Sine;
 	private float _elapsed;
 	private InputAction _rebound;
 	private bool _listening = true;
@@ -29,7 +32,7 @@ public sealed class EditorProbe : Behaviour
 			VerifyRebinding(rebindReport);
 			return;
 		}
-		if (Moving)
+		if (Moving && Motion == ProbeMotion.Sine)
 		{
 			Transform.Position = Direction * (MathF.Sin(_elapsed) * Speed);
 		}

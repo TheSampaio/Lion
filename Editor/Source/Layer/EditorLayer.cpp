@@ -6413,6 +6413,34 @@ void EditorLayer::InspectorReflector::Field(const char8* name, std::string& valu
 	ImGui::PopID();
 }
 
+void EditorLayer::InspectorReflector::FieldChoice(const char8* name, std::string& value, const std::vector<std::string>& options)
+{
+	mDrew = true;
+	if (options.empty())
+		return;
+
+	std::vector<const char8*> items;
+	items.reserve(options.size());
+	for (const std::string& option : options)
+		items.push_back(option.c_str());
+	const auto found = std::find(options.begin(), options.end(), value);
+	int32 selected = found == options.end() ? 0 : static_cast<int32>(found - options.begin());
+
+	ImGui::PushID(name);
+	PropertyLabel(name);
+
+	if (CompactCombo("##value", selected, items.data(), static_cast<int32>(items.size())))
+	{
+		mEditor.RecordSnapshot();
+		value = options[selected];
+		mEditor.ApplyReflectedField(mTypeName, name, value);
+	}
+
+	SameLineRowEnd();
+	ResetToDefaultButton("##reset", false);
+	ImGui::PopID();
+}
+
 void EditorLayer::InspectorReflector::Field(const char8* name, Vector& value)
 {
 	mDrew = true;
