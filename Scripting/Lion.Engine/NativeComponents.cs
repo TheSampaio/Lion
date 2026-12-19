@@ -37,11 +37,12 @@ public sealed class RigidBody2D : Component
 public sealed class BoxCollider2D : Component
 {
 	internal BoxCollider2D(Entity entity) : base(entity, 4) { }
-	/// <summary>Configures the unscaled pixel rectangle and material before Awake; RefreshShape applies live changes.</summary>
-	public void Configure(Vector2 size, float density = 1, float friction = 0.2f, float restitution = 0)
+	/// <summary>Configures the unscaled pixel rectangle and material before Awake; RefreshShape applies live changes.
+	/// A trigger reports overlap through OnTriggerEnter/OnTriggerExit without a physical response.</summary>
+	public void Configure(Vector2 size, float density = 1, float friction = 0.2f, float restitution = 0, bool trigger = false)
 	{
 		if (size.X <= 0 || size.Y <= 0 || density < 0 || friction < 0 || restitution < 0) throw new ArgumentOutOfRangeException(nameof(size));
-		Span<float> v = stackalloc float[10]; v[0] = size.X; v[1] = size.Y; v[2] = density; v[3] = friction; v[4] = restitution; Command(73, v);
+		Span<float> v = stackalloc float[10]; v[0] = size.X; v[1] = size.Y; v[2] = density; v[3] = friction; v[4] = restitution; v[5] = trigger ? 1 : 0; Command(73, v);
 	}
 	/// <summary>The stored unscaled dimensions.</summary>
 	public Vector2 Size { get { Span<float> v = stackalloc float[10]; Command(72, v); return new(v[0], v[1]); } }
@@ -51,6 +52,8 @@ public sealed class BoxCollider2D : Component
 	public float Friction { get { Span<float> v = stackalloc float[10]; Command(72, v); return v[3]; } }
 	/// <summary>The configured restitution.</summary>
 	public float Restitution { get { Span<float> v = stackalloc float[10]; Command(72, v); return v[4]; } }
+	/// <summary>Whether the configured shape is a trigger without physical response.</summary>
+	public bool IsTrigger { get { Span<float> v = stackalloc float[10]; Command(72, v); return v[5] != 0; } }
 	/// <summary>Recreates the shape from its configuration and current world scale.</summary>
 	public void RefreshShape() { Span<float> v = stackalloc float[10]; Command(71, v); }
 }
@@ -59,11 +62,12 @@ public sealed class BoxCollider2D : Component
 public sealed class CircleCollider2D : Component
 {
 	internal CircleCollider2D(Entity entity) : base(entity, 5) { }
-	/// <summary>Configures radius in pixels and material; RefreshShape applies live changes.</summary>
-	public void Configure(float radius, float density = 1, float friction = 0.2f, float restitution = 0)
+	/// <summary>Configures radius in pixels and material; RefreshShape applies live changes.
+	/// A trigger reports overlap through OnTriggerEnter/OnTriggerExit without a physical response.</summary>
+	public void Configure(float radius, float density = 1, float friction = 0.2f, float restitution = 0, bool trigger = false)
 	{
 		if (radius <= 0 || density < 0 || friction < 0 || restitution < 0) throw new ArgumentOutOfRangeException(nameof(radius));
-		Span<float> v = stackalloc float[10]; v[0] = radius; v[1] = density; v[2] = friction; v[3] = restitution; Command(75, v);
+		Span<float> v = stackalloc float[10]; v[0] = radius; v[1] = density; v[2] = friction; v[3] = restitution; v[4] = trigger ? 1 : 0; Command(75, v);
 	}
 	/// <summary>The configured unscaled radius in pixels.</summary>
 	public float Radius { get { Span<float> v = stackalloc float[10]; Command(74, v); return v[0]; } }
@@ -73,6 +77,8 @@ public sealed class CircleCollider2D : Component
 	public float Friction { get { Span<float> v = stackalloc float[10]; Command(74, v); return v[2]; } }
 	/// <summary>The configured restitution.</summary>
 	public float Restitution { get { Span<float> v = stackalloc float[10]; Command(74, v); return v[3]; } }
+	/// <summary>Whether the configured shape is a trigger without physical response.</summary>
+	public bool IsTrigger { get { Span<float> v = stackalloc float[10]; Command(74, v); return v[4] != 0; } }
 	/// <summary>Recreates the native shape.</summary>
 	public void RefreshShape() { Span<float> v = stackalloc float[10]; Command(71, v); }
 }

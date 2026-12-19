@@ -80,10 +80,11 @@ live shape changes. Generic reflection is not a substitute for a setter's asset-
 Native actions are zero-to-one strengths. Compose a signed axis as Right.Strength - Left.Strength;
 use opposite-signed gamepad-axis bindings on the two actions. InputAction.WasPressed fires on a
 press edge. The older raw native GetKeyTap fires on release after a press; it is not the same event.
-Behaviour.OnCollision receives native contact-begin ownership, OnRender participates in the native
-render pass, and UpdatesWhenPaused opts a controller into paused updates.
+Behaviour.OnCollision/OnCollisionEnd receive native contact begin/end, OnTriggerEnter/OnTriggerExit
+report overlap of a collider configured with `trigger: true` to that trigger's owner, OnRender
+participates in the native render pass, and UpdatesWhenPaused opts a controller into paused updates.
 
-Richer editable references/collections, trigger-end callbacks, state-preserving script reload and
+Richer editable references/collections, state-preserving script reload and
 runtime input-map rebinding are not exposed yet. Core-only renderer buffers, OS/editor integration
 and native module ownership are intentionally not public gameplay APIs. See [coverage](csharp-parity.md).
 

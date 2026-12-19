@@ -21,7 +21,7 @@ internal unsafe struct ManagedFunctions
 	internal delegate* unmanaged[Cdecl]<byte*, void*, delegate* unmanaged[Cdecl]<void*, byte*, FieldValue*, int>, int> Describe;
 	internal delegate* unmanaged[Cdecl]<ulong, void*, delegate* unmanaged[Cdecl]<void*, byte*, FieldValue*, int>, int> ReadFields;
 	internal delegate* unmanaged[Cdecl]<ulong, byte*, FieldValue*, int> WriteField;
-	internal delegate* unmanaged[Cdecl]<ulong, ulong, int> Collide;
+	internal delegate* unmanaged[Cdecl]<ulong, ulong, int, int> Contact;
 	internal delegate* unmanaged[Cdecl]<ulong, int> PausedUpdates;
 }
 
@@ -55,6 +55,8 @@ internal static unsafe class ScriptRuntime
 
 	private sealed record ScriptType(Func<Behaviour> Create, uint Callbacks, Dictionary<string, FieldMetadata> Fields);
 	private static readonly string[] CallbackNames = ["OnAwake", "OnEnable", "OnDisable", "OnUpdateBegin", "OnUpdate", "OnUpdateEnd"];
+	private static readonly string[] ContactNames = [nameof(Behaviour.OnCollision), nameof(Behaviour.OnCollisionEnd),
+		nameof(Behaviour.OnTriggerEnter), nameof(Behaviour.OnTriggerExit)];
 	private static readonly Dictionary<string, ScriptType> Factories = new(StringComparer.Ordinal);
 	private static readonly Dictionary<ulong, Instance> Instances = [];
 	private static readonly Dictionary<string, GameContext> Contexts = new(StringComparer.OrdinalIgnoreCase);
@@ -66,7 +68,7 @@ internal static unsafe class ScriptRuntime
 	{
 		try
 		{
-			if (managed == null || managed->Version != 4 || managed->Size != sizeof(ManagedFunctions)
+			if (managed == null || managed->Version != 5 || managed->Size != sizeof(ManagedFunctions)
 				|| !NativeApi.Bind(native))
 			{
 				return 1;
@@ -80,7 +82,7 @@ internal static unsafe class ScriptRuntime
 			managed->Describe = &Describe;
 			managed->ReadFields = &ReadFields;
 			managed->WriteField = &WriteField;
-			managed->Collide = &Collide;
+			managed->Contact = &Contact;
 			managed->PausedUpdates = &PausedUpdates;
 			return 0;
 		}
@@ -129,7 +131,10 @@ internal static unsafe class ScriptRuntime
 					var method = type.GetMethod(CallbackNames[index], index < 3 ? Type.EmptyTypes : [typeof(float)]);
 					if (method?.DeclaringType != typeof(Behaviour)) { callbacks |= 1u << index; }
 				}
-				if (type.GetMethod(nameof(Behaviour.OnCollision), [typeof(Entity)])?.DeclaringType != typeof(Behaviour)) callbacks |= 1u << 6;
+				for (int phase = 0; phase < ContactNames.Length; phase++)
+				{
+					if (type.GetMethod(ContactNames[phase], [typeof(Entity)])?.DeclaringType != typeof(Behaviour)) callbacks |= 1u << ContactBit(phase);
+				}
 				if (type.GetMethod(nameof(Behaviour.OnRender), Type.EmptyTypes)?.DeclaringType != typeof(Behaviour)) callbacks |= 1u << 8;
 				discovered.Add(name, new ScriptType(Expression.Lambda<Func<Behaviour>>(Expression.New(constructor)).Compile(), callbacks,
 					FieldMetadata.Discover(type)));
@@ -273,8 +278,11 @@ internal static unsafe class ScriptRuntime
 		4 => "OnUpdate", 5 => "OnUpdateEnd", _ => "Unknown callback"
 	};
 
+	// Collision begin kept its original bit; later contact phases follow OnRender's bit 8.
+	private static int ContactBit(int phase) => phase == 0 ? 6 : 8 + phase;
+
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-	private static int Collide(ulong id, ulong other)
+	private static int Contact(ulong id, ulong other, int phase)
 	{
 		int previous = CurrentCallback;
 		Instance? instance = null;
@@ -284,13 +292,22 @@ internal static unsafe class ScriptRuntime
 			if (!Instances.TryGetValue(id, out instance) || instance.Faulted) return 1;
 			NativeApi.CheckStatus(NativeStatus(instance.Behaviour.Entity.Handle));
 			CurrentCallback = 7;
-			instance.Behaviour.OnCollision(new Entity(other));
+			var entity = new Entity(other);
+			switch (phase)
+			{
+				case 0: instance.Behaviour.OnCollision(entity); break;
+				case 1: instance.Behaviour.OnCollisionEnd(entity); break;
+				case 2: instance.Behaviour.OnTriggerEnter(entity); break;
+				case 3: instance.Behaviour.OnTriggerExit(entity); break;
+				default: throw new ArgumentOutOfRangeException(nameof(phase));
+			}
 			return 0;
 		}
 		catch (Exception exception)
 		{
 			if (instance != null) instance.Faulted = true;
-			return Report(instance?.Behaviour.Entity.Handle ?? 0, "OnCollision", exception);
+			string callback = phase is >= 0 and < 4 ? ContactNames[phase] : "Unknown contact";
+			return Report(instance?.Behaviour.Entity.Handle ?? 0, $"{instance?.Behaviour.GetType().FullName}, {callback}", exception);
 		}
 		finally { CurrentCallback = previous; }
 	}

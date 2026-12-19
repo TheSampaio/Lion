@@ -205,6 +205,14 @@ int main(int argc, const char* argv[])
 		Require(gameplay->GetTransform()->GetScale().x == 1001, "Paused managed updates did not opt in.");
 		gameplayScene->Clear();
 		SetResourceOverrideDirectory("");
+		const auto contactScene = MakeReference<Scene>();
+		const auto contact = AddScript(contactScene, "Lion.Scripting.Tests.ContactProbe");
+		for (int32 index = 0; index < 130; index++) contactScene->OnUpdate(1.0f / 60.0f);
+		const Vector2 contacts = contact->GetTransform()->GetScale();
+		Require(contacts.x == 11, "Trigger enter/exit were not reported once each (enter+exit*10 = " + std::to_string(contacts.x) + ").");
+		Require(contacts.y == 11, "Collision begin/end were not reported once each (begin+end*10 = " + std::to_string(contacts.y) + ").");
+		contactScene->Clear();
+		Require(CSharpRuntime::GetLastError().find("visitor received") == std::string::npos, "A trigger visitor heard trigger events.");
 		Reference<Entity> probe = AddScript(scene, "Lion.Scripting.Tests.LifecycleProbe");
 		Require(probe->GetTransform()->GetPosition() == Vector2(1, 2), CSharpRuntime::GetLastError());
 		scene->OnUpdate(0.25f);

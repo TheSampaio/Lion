@@ -47,7 +47,7 @@ namespace Lion
 {
 	namespace
 	{
-		constexpr uint32 kAbiVersion = 4;
+		constexpr uint32 kAbiVersion = 5;
 		constexpr int32 kSuccess = 0;
 		constexpr int32 kInvalidLifetime = 1;
 		constexpr int32 kWrongThread = 2;
@@ -126,7 +126,7 @@ namespace Lion
 			int32 (*describe)(const char8*, void*, ReceiveField) = nullptr;
 			int32 (*readFields)(uint64, void*, ReceiveField) = nullptr;
 			int32 (*writeField)(uint64, const char8*, const FieldValue*) = nullptr;
-			int32 (*collide)(uint64, uint64) = nullptr;
+			int32 (*contact)(uint64, uint64, int32) = nullptr;
 			int32 (*pausedUpdates)(uint64) = nullptr;
 		};
 		static_assert(sizeof(NativeFunctions) == 240);
@@ -746,16 +746,16 @@ namespace Lion
 				if (auto* box = dynamic_cast<BoxCollider2D*>(component))
 				{
 					if (operation == 71) box->RefreshShape();
-					else if (operation == 72) { values[0] = box->GetWidth(); values[1] = box->GetHeight(); values[2] = box->GetDensity(); values[3] = box->GetFriction(); values[4] = box->GetRestitution(); }
-					else if (operation == 73) { box->SetWidth(values[0]); box->SetHeight(values[1]); box->SetDensity(values[2]); box->SetFriction(values[3]); box->SetRestitution(values[4]); }
+					else if (operation == 72) { values[0] = box->GetWidth(); values[1] = box->GetHeight(); values[2] = box->GetDensity(); values[3] = box->GetFriction(); values[4] = box->GetRestitution(); values[5] = box->IsTrigger(); }
+					else if (operation == 73) { box->SetWidth(values[0]); box->SetHeight(values[1]); box->SetDensity(values[2]); box->SetFriction(values[3]); box->SetRestitution(values[4]); box->SetTrigger(values[5] != 0); }
 					else return kFailure;
 					return kSuccess;
 				}
 				if (auto* circle = dynamic_cast<CircleCollider2D*>(component))
 				{
 					if (operation == 71) circle->RefreshShape();
-					else if (operation == 74) { values[0] = circle->GetRadius(); values[1] = circle->GetDensity(); values[2] = circle->GetFriction(); values[3] = circle->GetRestitution(); }
-					else if (operation == 75) { circle->SetRadius(values[0]); circle->SetDensity(values[1]); circle->SetFriction(values[2]); circle->SetRestitution(values[3]); }
+					else if (operation == 74) { values[0] = circle->GetRadius(); values[1] = circle->GetDensity(); values[2] = circle->GetFriction(); values[3] = circle->GetRestitution(); values[4] = circle->IsTrigger(); }
+					else if (operation == 75) { circle->SetRadius(values[0]); circle->SetDensity(values[1]); circle->SetFriction(values[2]); circle->SetRestitution(values[3]); circle->SetTrigger(values[4] != 0); }
 					else return kFailure;
 					return kSuccess;
 				}
@@ -1096,7 +1096,7 @@ namespace Lion
 		if (bind(&kNativeFunctions, &functions) != kSuccess || functions.version != kAbiVersion
 			|| functions.size != sizeof(ManagedFunctions) || !functions.loadAssembly || !functions.create
 			|| !functions.invoke || !functions.destroy || !functions.shutdown || !functions.enumerateTypes
-			|| !functions.describe || !functions.readFields || !functions.writeField || !functions.collide || !functions.pausedUpdates)
+			|| !functions.describe || !functions.readFields || !functions.writeField || !functions.contact || !functions.pausedUpdates)
 		{
 			error = "The Lion native and managed scripting ABIs are incompatible.";
 			return false;
@@ -1185,10 +1185,10 @@ namespace Lion
 			State().managed.invoke(instance, callback, deltaTime);
 	}
 
-	void CSharpRuntime::Collide(uint64 instance, Entity& other)
+	void CSharpRuntime::Contact(uint64 instance, Entity& other, int32 phase)
 	{
 		if (instance != 0 && CheckRuntime() == kSuccess && State().gameplayActive)
-			State().managed.collide(instance, EntityToken(SharedEntity(&other)));
+			State().managed.contact(instance, EntityToken(SharedEntity(&other)), phase);
 	}
 
 	bool CSharpRuntime::UpdatesWhenPaused(uint64 instance)

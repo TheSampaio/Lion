@@ -63,7 +63,7 @@ without a managed runtime. Native hosting declarations are private, limited to t
 x64 ABI, and must be checked against the SDK headers when extending the host.
 
 The permanent SDK bootstrap returns unmanaged function pointers and accepts a size/version-tagged
-native function table. Both sides validate the entire v4 table before binding (240-byte native table,
+native function table. Both sides validate the entire v5 table before binding (240-byte native table,
 96-byte managed table on Windows x64). Calls use fixed-width
 values, UTF-8 at setup/error boundaries, status codes, and plain sequential structs. No STL, GLM,
 JSON, object references, exceptions, or allocator ownership cross this boundary.
@@ -123,8 +123,9 @@ runtime tokens. Destroy callbacks run before owner invalidation so cleanup can s
 UpdateBegin -> Update -> UpdateEnd occurs before native physics, followed by deferred removals.
 Disabled entities/ancestors and disabled components suppress updates through the existing native
 dispatch. Hidden entities still update. UpdatesWhenPaused opts managed controllers into paused updates.
-Native contact-begin calls OnCollision; native rendering calls OnRender. No OnFixedUpdate,
-OnStart or trigger-end event is invented. Scene delta time is
+Native contact-begin/end call OnCollision/OnCollisionEnd on both owners; trigger colliders call
+OnTriggerEnter/OnTriggerExit on the trigger owner only. Native rendering calls OnRender. No
+OnFixedUpdate or OnStart event is invented. Scene delta time is
 passed explicitly to managed callbacks; Time.DeltaTime is callback-scoped.
 
 All runtime and gameplay operations are main-thread-only. Native callbacks reject another thread

@@ -35,7 +35,10 @@ namespace Lion
 	void CSharpScript::OnUpdateBegin() { Dispatch(3); }
 	void CSharpScript::OnUpdate() { Dispatch(4); }
 	void CSharpScript::OnUpdateEnd() { Dispatch(5); }
-	void CSharpScript::OnCollision(Entity& other) { if ((mCallbacks & (1u << 6)) != 0) CSharpRuntime::Collide(mInstance, other); }
+	void CSharpScript::OnCollision(Entity& other) { DispatchContact(0, other); }
+	void CSharpScript::OnCollisionEnd(Entity& other) { DispatchContact(1, other); }
+	void CSharpScript::OnTriggerEnter(Entity& other) { DispatchContact(2, other); }
+	void CSharpScript::OnTriggerExit(Entity& other) { DispatchContact(3, other); }
 	void CSharpScript::OnRender() { Dispatch(8); }
 	bool CSharpScript::UpdatesWhenPaused() const { return CSharpRuntime::UpdatesWhenPaused(mInstance); }
 
@@ -46,6 +49,14 @@ namespace Lion
 
 		const Reference<Scene> scene = GetOwner().GetScene();
 		CSharpRuntime::Invoke(mInstance, callback, scene ? scene->GetDeltaTime() : 0.0f);
+	}
+
+	void CSharpScript::DispatchContact(int32 phase, Entity& other)
+	{
+		// Collision begin kept its original callback bit; the later contact phases follow render (bit 8).
+		const uint32 bit = phase == 0 ? 6u : 8u + static_cast<uint32>(phase);
+		if ((mCallbacks & (1u << bit)) != 0)
+			CSharpRuntime::Contact(mInstance, other, phase);
 	}
 
 	void CSharpScript::Reflect(Reflector& reflector)

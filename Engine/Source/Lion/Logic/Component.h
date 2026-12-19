@@ -70,6 +70,16 @@ namespace Lion
 		// do not are not asked.
 		virtual void OnCollision(Entity& other) {}
 
+		// Called when the owner stops touching an entity it previously reported through OnCollision. A
+		// contact that ends because a shape or body was destroyed is not reported: the other side is gone.
+		virtual void OnCollisionEnd(Entity& other) {}
+
+		// Called when another entity's collider starts or stops overlapping a trigger collider on the owner.
+		// Triggers report overlap without a physical response. Only the trigger's owner hears these events,
+		// and two triggers never detect each other.
+		virtual void OnTriggerEnter(Entity& other) {}
+		virtual void OnTriggerExit(Entity& other) {}
+
 		// Called once, when the owner leaves the scene.
 		virtual void OnDestroy() {}
 

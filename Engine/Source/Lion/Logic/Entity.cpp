@@ -369,13 +369,18 @@ namespace Lion
 			if (mComponents[index]->IsEnabled()) mComponents[index]->OnRender();
 	}
 
-	void Entity::Collide(Entity& other)
+	void Entity::Collide(Entity& other) { DispatchContact(other, &Component::OnCollision); }
+	void Entity::EndCollision(Entity& other) { DispatchContact(other, &Component::OnCollisionEnd); }
+	void Entity::EnterTrigger(Entity& other) { DispatchContact(other, &Component::OnTriggerEnter); }
+	void Entity::ExitTrigger(Entity& other) { DispatchContact(other, &Component::OnTriggerExit); }
+
+	void Entity::DispatchContact(Entity& other, void (Component::*callback)(Entity&))
 	{
 		if (!IsActive())
 			return;
 
 		const size_t count = mComponents.size();
 		for (size_t index = 0; index < count; index++)
-			if (mComponents[index]->IsEnabled()) mComponents[index]->OnCollision(other);
+			if (mComponents[index]->IsEnabled()) (mComponents[index].get()->*callback)(other);
 	}
 }

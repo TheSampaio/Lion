@@ -5904,6 +5904,25 @@ bool EditorLayer::DrawComponentHeader(const char8* icon, const char8* name, int 
 	return open;
 }
 
+template<typename T>
+void EditorLayer::DrawColliderTriggerProperty(const T* collider)
+{
+	bool trigger = collider->IsTrigger();
+	PropertyLabel("Trigger");
+	if (ImGui::Checkbox("##trigger", &trigger))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([&](T* target) { target->SetTrigger(trigger); });
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##resetTrigger", trigger))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([](T* target) { target->SetTrigger(false); });
+	}
+}
+
 bool EditorLayer::DrawFloatProperty(const char8* label, float32& value, float32 speed, float32 minimum,
 	float32 maximum, std::optional<float32> defaultValue)
 {
@@ -6879,6 +6898,7 @@ void EditorLayer::DrawProperties()
 
 				float32 restitution = collider->GetRestitution();
 				if (DrawFloatProperty("Restitution", restitution, 0.01f, 0.0f, 1.0f, 0.0f)) ApplyToSelection<BoxCollider2D>([&](BoxCollider2D* target) { target->SetRestitution(restitution); });
+				DrawColliderTriggerProperty(collider);
 			}
 		}
 		else if (CircleCollider2D* collider = dynamic_cast<CircleCollider2D*>(component))
@@ -6897,6 +6917,7 @@ void EditorLayer::DrawProperties()
 
 				float32 restitution = collider->GetRestitution();
 				if (DrawFloatProperty("Restitution", restitution, 0.01f, 0.0f, 1.0f, 0.0f)) ApplyToSelection<CircleCollider2D>([&](CircleCollider2D* target) { target->SetRestitution(restitution); });
+				DrawColliderTriggerProperty(collider);
 			}
 		}
 		else

@@ -195,5 +195,9 @@ namespace Lion
 		void UpdateEnd(bool paused = false);
 		void Render();
 		void Collide(Entity& other);
+		void EndCollision(Entity& other);
+		void EnterTrigger(Entity& other);
+		void ExitTrigger(Entity& other);
+		void DispatchContact(Entity& other, void (Component::*callback)(Entity&));
 	};
 }

@@ -34,6 +34,18 @@ public abstract class Behaviour
 
 	/// <summary>Receives the native begin-contact event. Both owners need a native collider.</summary>
 	public virtual void OnCollision(Entity other) { }
+
+	/// <summary>Receives the native end-contact event for an entity previously reported by OnCollision.</summary>
+	/// <remarks>A contact ending because a shape or body was destroyed is not reported.</remarks>
+	public virtual void OnCollisionEnd(Entity other) { }
+
+	/// <summary>Receives another collider starting to overlap a trigger collider on this owner.</summary>
+	/// <remarks>Only the trigger's owner is notified, and two triggers never detect each other.</remarks>
+	public virtual void OnTriggerEnter(Entity other) { }
+
+	/// <summary>Receives another collider no longer overlapping a trigger collider on this owner.</summary>
+	public virtual void OnTriggerExit(Entity other) { }
+
 	/// <summary>Runs in the native render pass for a visible active owner.</summary>
 	public virtual void OnRender() { }
 

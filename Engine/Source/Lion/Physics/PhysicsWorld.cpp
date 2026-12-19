@@ -92,27 +92,46 @@ namespace Lion
 		mBodies.erase(std::remove(mBodies.begin(), mBodies.end(), body), mBodies.end());
 	}
 
+	// User data is the owning entity. An end event may name a shape destroyed during the step; its
+	// entity can already be gone, so an invalid shape is never dereferenced.
+	static Entity* ShapeOwner(b2ShapeId shape)
+	{
+		return b2Shape_IsValid(shape) ? static_cast<Entity*>(b2Body_GetUserData(b2Shape_GetBody(shape))) : nullptr;
+	}
+
 	void PhysicsWorld::DispatchCollisions()
 	{
-		const b2ContactEvents events = b2World_GetContactEvents(mWorldId);
-
-		for (int32 i = 0; i < events.beginCount; ++i)
+		// Both sides hear about a contact, and each entity hands it to its own components — whichever
+		// of them care.
+		const b2ContactEvents contacts = b2World_GetContactEvents(mWorldId);
+		for (int32 i = 0; i < contacts.beginCount; ++i)
 		{
-			const b2ContactBeginTouchEvent& contact = events.beginEvents[i];
+			Entity* entityA = ShapeOwner(contacts.beginEvents[i].shapeIdA);
+			Entity* entityB = ShapeOwner(contacts.beginEvents[i].shapeIdB);
+			if (entityA && entityB) { entityA->Collide(*entityB); entityB->Collide(*entityA); }
+		}
 
-			const b2BodyId bodyA = b2Shape_GetBody(contact.shapeIdA);
-			const b2BodyId bodyB = b2Shape_GetBody(contact.shapeIdB);
+		for (int32 i = 0; i < contacts.endCount; ++i)
+		{
+			Entity* entityA = ShapeOwner(contacts.endEvents[i].shapeIdA);
+			Entity* entityB = ShapeOwner(contacts.endEvents[i].shapeIdB);
+			if (entityA && entityB) { entityA->EndCollision(*entityB); entityB->EndCollision(*entityA); }
+		}
 
-			// User data is the owning entity. Both sides hear about the contact, and each entity hands it
-			// to its own components — whichever of them care.
-			auto* entityA = static_cast<Entity*>(b2Body_GetUserData(bodyA));
-			auto* entityB = static_cast<Entity*>(b2Body_GetUserData(bodyB));
+		// A trigger is one-sided: only the sensor's owner is told who entered or left it.
+		const b2SensorEvents sensors = b2World_GetSensorEvents(mWorldId);
+		for (int32 i = 0; i < sensors.beginCount; ++i)
+		{
+			Entity* sensor = ShapeOwner(sensors.beginEvents[i].sensorShapeId);
+			Entity* visitor = ShapeOwner(sensors.beginEvents[i].visitorShapeId);
+			if (sensor && visitor && sensor != visitor) sensor->EnterTrigger(*visitor);
+		}
 
-			if (entityA && entityB)
-			{
-				entityA->Collide(*entityB);
-				entityB->Collide(*entityA);
-			}
+		for (int32 i = 0; i < sensors.endCount; ++i)
+		{
+			Entity* sensor = ShapeOwner(sensors.endEvents[i].sensorShapeId);
+			Entity* visitor = ShapeOwner(sensors.endEvents[i].visitorShapeId);
+			if (sensor && visitor && sensor != visitor) sensor->ExitTrigger(*visitor);
 		}
 	}
 }

@@ -1,4 +1,4 @@
-# Native gameplay coverage — 0.44.0
+# Native gameplay coverage — 0.45.0
 
 The C# SDK forwards gameplay to Lion's existing native owners. It is not a second engine and does
 not expose raw Box2D IDs, GPU buffers or DLL pointers. This is gameplay coverage, not literal parity
@@ -10,8 +10,8 @@ with every public C++ header. The following surface is implemented; do not inven
 | Entity / Transform | Lifetime validation, name/enabled/visible/active, hierarchy, world/local transform, scene order, deferred Destroy |
 | Component registry | Add/Get/Has/Remove native traits; Add/Get/Remove registered Behaviours; configure-before-Awake |
 | RigidBody2D | Body type/fixed-rotation initial configuration, velocity, teleport; no force/impulse invented where the native component has none |
-| BoxCollider2D / CircleCollider2D | Dimensions, density/friction/restitution, configure/refresh, shape destruction on removal |
-| PhysicsWorld | Closest-hit pixel-space raycast, optional ignored owner; allocation-free normal-only query; native contact-begin callback |
+| BoxCollider2D / CircleCollider2D | Dimensions, density/friction/restitution, trigger flag, configure/refresh, shape destruction on removal |
+| PhysicsWorld | Closest-hit pixel-space raycast, optional ignored owner; allocation-free normal-only query; native contact-begin/end and trigger enter/exit callbacks |
 | SpriteRenderer / Sprite | Resource texture, draw order, flips, normalized UV region, pixel display size, RGB modulation |
 | TextRenderer | UTF-8 text, copy style, native bitmap-font/configuration fields |
 | Camera2D | Zoom, resolved view, offset, limits and smoothing through shared reflection |
@@ -49,8 +49,10 @@ teleports the physics body; changing Transform alone does not replace simulation
   collections, enums or object references. Runtime C# may use normal .NET data structures.
 - Named action maps are authored in Mane/assets. Runtime rebinding/map serialization is not yet a
   C# binding. Raw key tap follows native release semantics; action WasPressed is a press edge.
-- Contact-begin is available. Native triggers, contact-end events, force APIs and overlap queries
-  must first exist as supported native component/world capabilities before being promised here.
+- Contact-begin/end and trigger enter/exit are available. Only a trigger's owner hears its events,
+  two triggers never detect each other, and contacts ended by shape/body destruction are not reported.
+  Force APIs and overlap queries must first exist as supported native component/world capabilities
+  before being promised here.
 - Explicit mixer voices are process-level and must be stopped. Prefer scene-owned AudioPlayer for
   music that must end on a scene transition. File persistence uses .NET in the user's data directory.
 - Core rendering backend objects, native entry-point/layer ownership, editor documents and OS shell

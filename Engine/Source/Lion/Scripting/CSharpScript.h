@@ -19,6 +19,9 @@ namespace Lion
 		LION_API void OnUpdate() override;
 		LION_API void OnUpdateEnd() override;
 		LION_API void OnCollision(Entity& other) override;
+		LION_API void OnCollisionEnd(Entity& other) override;
+		LION_API void OnTriggerEnter(Entity& other) override;
+		LION_API void OnTriggerExit(Entity& other) override;
 		LION_API void OnRender() override;
 		LION_API bool UpdatesWhenPaused() const override;
 		uint64 GetInstance() const { return mInstance; }
@@ -34,5 +37,6 @@ namespace Lion
 		bool mReflecting = false;
 
 		void Dispatch(int32 callback);
+		void DispatchContact(int32 phase, Entity& other);
 	};
 }

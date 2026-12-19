@@ -278,3 +278,53 @@ public sealed class RenderProbe : Behaviour
 {
 	public override void OnRender() => Transform.Position += Vector2.UnitX;
 }
+
+/// <summary>Counts every contact phase it hears; ContactProbe attaches it to the trigger zone.</summary>
+public sealed class ContactRecorder : Behaviour
+{
+	public int Begins, Ends, Enters, Exits;
+	public Entity LastVisitor;
+	public override void OnCollision(Entity other) => Begins++;
+	public override void OnCollisionEnd(Entity other) => Ends++;
+	public override void OnTriggerEnter(Entity other) { Enters++; LastVisitor = other; }
+	public override void OnTriggerExit(Entity other) { Exits++; LastVisitor = other; }
+}
+
+/// <summary>Drops a body through a static trigger onto static ground, then lifts it off again.</summary>
+public sealed class ContactProbe : Behaviour
+{
+	private RigidBody2D _body = null!;
+	private ContactRecorder _zone = null!;
+	private Entity _ground;
+	private int _updates, _begins, _ends, _enters, _exits;
+	public override void OnAwake()
+	{
+		var scene = Entity.Scene;
+		scene.Gravity = new Vector2(0, -10);
+		_ground = scene.CreateEntity("Contact Ground"); _ground.Transform.Position = new Vector2(0, -50);
+		_ground.AddComponent<RigidBody2D>(body => body.Configure(BodyType.Static));
+		_ground.AddComponent<BoxCollider2D>(box => box.Configure(new Vector2(200, 20)));
+		var zone = scene.CreateEntity("Contact Zone"); zone.Transform.Position = new Vector2(0, 40);
+		zone.AddComponent<RigidBody2D>(body => body.Configure(BodyType.Static));
+		var sensor = zone.AddComponent<BoxCollider2D>(box => box.Configure(new Vector2(60, 20), trigger: true));
+		if (!sensor.IsTrigger) throw new Exception("Trigger configuration did not round trip.");
+		_zone = zone.AddBehaviour<ContactRecorder>();
+		Transform.Position = new Vector2(0, 100);
+		_body = Entity.AddComponent<RigidBody2D>(body => body.Configure(BodyType.Dynamic, true));
+		Entity.AddComponent<BoxCollider2D>(box => box.Configure(new Vector2(10)));
+	}
+	public override void OnUpdate(float deltaTime)
+	{
+		if (++_updates == 120) _body.SetPosition(new Vector2(0, 300));
+		// The trigger hears the visitor; the falling body must never be told about the trigger.
+		if (_zone.Begins != 0 || _zone.Ends != 0) throw new Exception("Trigger produced a physical contact.");
+		if (_zone.Enters > 0 && _zone.LastVisitor != Entity) throw new Exception("Trigger reported the wrong visitor.");
+		// Physics owns position and rotation, so the observed counts travel through Scale.
+		Transform.Scale = new Vector2(_zone.Enters + _zone.Exits * 10, _begins + _ends * 10);
+	}
+	public override void OnCollision(Entity other) { if (other == _ground) _begins++; }
+	public override void OnCollisionEnd(Entity other) { if (other == _ground) _ends++; }
+	public override void OnTriggerEnter(Entity other) => _enters++;
+	public override void OnTriggerExit(Entity other) => _exits++;
+	public override void OnDestroy() { if (_enters != 0 || _exits != 0) throw new Exception("A visitor received trigger events."); }
+}

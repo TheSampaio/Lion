@@ -40,7 +40,8 @@ namespace Lion
 
 		static uint64 CreateInstance(Entity& entity, const std::string& typeName, uint32& callbacks);
 		static void Invoke(uint64 instance, int32 callback, float32 deltaTime = 0.0f);
-		static void Collide(uint64 instance, Entity& other);
+		// Phase: 0 collision begin, 1 collision end, 2 trigger enter, 3 trigger exit.
+		static void Contact(uint64 instance, Entity& other, int32 phase);
 		static bool UpdatesWhenPaused(uint64 instance);
 		static void FlushComponentRemovals();
 		static void DestroyInstance(uint64 instance);
