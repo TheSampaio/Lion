@@ -143,6 +143,11 @@ namespace Lion
 
 		const b2Vec2 meters = { pixels.x * PhysicsWorld::MetersPerPixel, pixels.y * PhysicsWorld::MetersPerPixel };
 		b2Body_SetTransform(mBodyId, meters, b2Body_GetRotation(mBodyId));
+
+		// A resting body falls asleep, and Box2D does not wake it on a teleport: it would hang where it was
+		// put, and keep reporting the contacts it had before it moved.
+		if (mType != BodyType::Static)
+			b2Body_SetAwake(mBodyId, true);
 	}
 
 	void RigidBody2D::SyncTransform()
