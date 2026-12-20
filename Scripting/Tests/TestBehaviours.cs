@@ -498,6 +498,17 @@ public sealed class LayerProbe : Behaviour
 		_solid = Place("Solid", new Vector2(50, 0), BodyType.Dynamic, new Vector2(10), 0);
 		// Query-only geometry must still appear in overlaps, rays and shape sweeps.
 		var markerA = Place("Marker A", new Vector2(300, 0), BodyType.Static, new Vector2(10), 2, collidesWith: 0);
+		var grid = new GridPathfinder(3, 2);
+		bool[] walkable = [true, false, true, true, true, true];
+		Expect(grid.NextStep(walkable, 0, 2) == 3, "Grid search did not route around the wall.");
+		walkable[4] = false;
+		Expect(grid.NextStep(walkable, 0, 2) == -1 && grid.NextStep(walkable, 0, 0) == 0,
+			"Grid search reused stale state after a terrain edit.");
+		var slope = new OneWaySurface(new(0, 0), new(10, 5));
+		Expect(slope.TryLand(new(5, 8), new(5, -2), out var landing, out var fraction) && landing == new Vector2(5, 2.5f)
+			&& MathF.Abs(fraction - 0.55f) < 0.001f, "A descending sweep missed the slope.");
+		Expect(!slope.TryLand(new(5, -2), new(5, 8), out _, out _) && !slope.TryLand(new(20, 8), new(20, -2), out _, out _),
+			"A one-way landing accepted upward movement or crossed an endpoint.");
 		var markerB = Place("Marker B", new Vector2(330, 0), BodyType.Static, new Vector2(10), 3);
 		var markerC = Place("Marker C", new Vector2(400, 50), BodyType.Static, new Vector2(10), 4);
 

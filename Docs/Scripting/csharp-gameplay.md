@@ -93,6 +93,17 @@ each other), and destroying a collider, body or entity ends its contacts and ove
 can still read the departing entity during the callback. OnRender
 participates in the native render pass, and UpdatesWhenPaused opts a controller into paused updates.
 
+## Grid movement and one-way platforms
+
+`GridPathfinder.NextStep` returns the first cell of a shortest four-neighbor route. Pass a row-major
+span with the current walkable cells. One `GridPathfinder` instance can service consecutive searches
+over changing terrain with reusable scratch storage. An unreachable or blocked target returns `-1`.
+
+`OneWaySurface.TryLand` tests a controller's descending foot sweep against a finite platform, including
+slopes. Pass the previous and proposed foot positions and use the earliest reported hit among candidate
+platforms. A supported controller can follow the slope with `TryHeight`. The helpers leave movement
+state, ladder logic and the choice of simulation timestep with the caller.
+
 Core-only renderer buffers, OS/editor integration
 and native module ownership are intentionally not public gameplay APIs. See [coverage](csharp-parity.md).
 
