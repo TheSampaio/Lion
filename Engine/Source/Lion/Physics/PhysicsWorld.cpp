@@ -62,10 +62,13 @@ namespace Lion
 			body->SyncTransform();
 	}
 
-	// Queries see every collider category; 'layers' picks which categories count.
+	// Box2D applies both masks to queries. This category is reserved for query participation,
+	// so a shape's public collision mask exclusively controls physical contacts.
+	static constexpr uint64_t kQueryCategory = uint64_t(1) << PhysicsWorld::LayerCount;
+
 	static b2QueryFilter LayerFilter(uint32 layers)
 	{
-		return { UINT64_MAX, static_cast<uint64_t>(layers) };
+		return { kQueryCategory, static_cast<uint64_t>(layers) };
 	}
 
 	static bool IsFinite(const glm::vec2& value)
@@ -184,7 +187,7 @@ namespace Lion
 
 		b2Filter filter = b2Shape_GetFilter(shape);
 		filter.categoryBits = uint64_t(1) << std::clamp(layer, 0, LayerCount - 1);
-		filter.maskBits = collidesWith;
+		filter.maskBits = kQueryCategory | collidesWith;
 		b2Shape_SetFilter(shape, filter);
 	}
 

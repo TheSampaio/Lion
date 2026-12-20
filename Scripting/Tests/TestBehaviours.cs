@@ -496,7 +496,8 @@ public sealed class LayerProbe : Behaviour
 		Place("Layer Ground", new Vector2(0, -50), BodyType.Static, new Vector2(400, 20), 0);
 		_ghost = Place("Ghost", new Vector2(-50, 0), BodyType.Dynamic, new Vector2(10), 1, ~1u);
 		_solid = Place("Solid", new Vector2(50, 0), BodyType.Dynamic, new Vector2(10), 0);
-		var markerA = Place("Marker A", new Vector2(300, 0), BodyType.Static, new Vector2(10), 2);
+		// Query-only geometry must still appear in overlaps, rays and shape sweeps.
+		var markerA = Place("Marker A", new Vector2(300, 0), BodyType.Static, new Vector2(10), 2, collidesWith: 0);
 		var markerB = Place("Marker B", new Vector2(330, 0), BodyType.Static, new Vector2(10), 3);
 		var markerC = Place("Marker C", new Vector2(400, 50), BodyType.Static, new Vector2(10), 4);
 

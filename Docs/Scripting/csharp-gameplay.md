@@ -50,7 +50,7 @@ All generated files and local export verification artifacts belong under `Build/
 | `AddBehaviour<T>()`, `GetBehaviour<T>()`, `RemoveBehaviour<T>()` | Registered managed scripts remain native component adapters; dynamic addition runs Awake immediately. |
 | `Parent`, `GetChild`, `SetParent`, `WorldTransform` | Native hierarchy, validated same-scene parenting and cycle rejection. |
 | `Scene.Instantiate(path)` | Native Assembly reconstruction; complete hierarchy attaches before Awake. |
-| `RigidBody2D`, colliders, `Scene.Raycast`/`CastBox`/`CastCircle`/`OverlapBox`/`OverlapCircle` | Native simulation and pixel-space queries filtered by collision layer (`Collider2D.Layer`, `CollidesWith`, `Scene.AllLayers`); velocity/ground-normal paths allocate no managed views. |
+| `RigidBody2D`, colliders, `Scene.Raycast`/`CastBox`/`CastCircle`/`OverlapBox`/`OverlapCircle` | Native simulation and pixel-space queries. Queries filter on `Collider2D.Layer`, including query-only colliders with `CollidesWith = 0`. Velocity and ground-normal reads allocate no managed views. |
 | `AudioPlayer`, `Scene.Audio` | Native source playback, voice IDs, mixer buses. Stop explicit mixer voices; scene-owned sources clean up automatically. |
 | `Button`, `CheckBox`, `ComboBox`, `ProgressBar`, `WidgetAnchor` | Native widget state and reflected style/configuration. |
 | `Camera2D`, `PostProcessing`, `ParticleEmitter` | Native framing/effects/emission, not managed replacements. |
