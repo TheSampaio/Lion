@@ -8359,6 +8359,23 @@ void EditorLayer::DrawLayoutPopups()
 
 bool EditorLayer::LoadGameModule()
 {
+	const std::filesystem::path runtime = StageGameModule();
+	const bool loaded = !runtime.empty() && Lion::LoadGameModule(mGameModule, runtime.string());
+
+	if (loaded)
+		Log::Console(LogLevel::Success, "[Editor] Loaded the game module.");
+
+	std::string managedError;
+	if (!ProjectScripting::Load(ActiveProjectDirectory(), BuildConfiguration(), ResourceRootDirectory(), managedError))
+	{
+		Log::Console(LogLevel::Error, "[Editor] " + managedError);
+		return false;
+	}
+	return loaded;
+}
+
+std::filesystem::path EditorLayer::StageGameModule()
+{
 	// Anchored to the executable, not to the working directory: the module sits with the editor's own
 	// binaries, and the editor is not always started from that folder (Visual Studio runs it from the
 	// project directory, and a shortcut can point anywhere). The *copy* goes to the Data folder, which
@@ -8382,7 +8399,7 @@ bool EditorLayer::LoadGameModule()
 	if (!std::filesystem::exists(source, error))
 	{
 		Log::Console(LogLevel::Warning, "[Editor] No game module next to the editor; only the built-in components are available.");
-		return false;
+		return {};
 	}
 
 	// Load a *copy*: Windows locks a loaded library, so leaving the original alone is what lets the
@@ -8392,23 +8409,11 @@ bool EditorLayer::LoadGameModule()
 	if (error)
 	{
 		Log::Console(LogLevel::Error, LION_FORMAT_TEXT("[Editor] Could not copy the game module: {}.", error.message()));
-		return false;
+		return {};
 	}
 
 	CopyGameSymbols(source.parent_path(), data);
-
-	const bool loaded = Lion::LoadGameModule(mGameModule, runtime.string());
-
-	if (loaded)
-		Log::Console(LogLevel::Success, "[Editor] Loaded the game module.");
-
-	std::string managedError;
-	if (!ProjectScripting::Load(active, BuildConfiguration(), root, managedError))
-	{
-		Log::Console(LogLevel::Error, "[Editor] " + managedError);
-		return false;
-	}
-	return loaded;
+	return runtime;
 }
 
 void EditorLayer::DrawExportPopup()
@@ -9126,25 +9131,48 @@ void EditorLayer::UnloadGameModule()
 	Lion::UnloadGameModule(mGameModule);
 }
 
+void EditorLayer::ReloadGameplayInPlace()
+{
+	// Play keeps its scene, entities and physics. Only the module's own components are taken out, across the
+	// unload and load, and come back from the new build; the C# build is swapped underneath its scripts.
+	const std::filesystem::path active = ActiveProjectDirectory();
+	bool nativeReloaded = true;
+	int32 lost = 0;
+
+	// A C#-only project's module is a fixed bootstrap with no components; it stays loaded.
+	if (mGameModule.IsLoaded() && (active.empty() || ProjectBuild::HasNativeSources(active)))
+	{
+		Lion::DetachedComponents detached = Lion::DetachModuleComponents(*mScene);
+		Lion::UnloadGameModule(mGameModule);
+		const std::filesystem::path runtime = StageGameModule();
+		nativeReloaded = !runtime.empty() && Lion::LoadGameModule(mGameModule, runtime.string());
+		lost = Lion::ReattachModuleComponents(detached);
+	}
+
+	std::string error;
+	const bool managedReloaded = !CSharpRuntime::IsInitialized() || !ProjectScripting::HasSources(active)
+		|| ProjectScripting::Reload(active, BuildConfiguration(), error);
+
+	DismissBusyToasts();
+	if (nativeReloaded && managedReloaded && lost == 0)
+	{
+		Log::Console(LogLevel::Success, "[Editor] Reloaded gameplay in place; Play state was kept.");
+		PushToast("Reloaded gameplay", false);
+		return;
+	}
+
+	if (!nativeReloaded)
+		Log::Console(LogLevel::Error, "[Editor] The rebuilt game module did not load; its components are gone until a build loads.");
+	if (!managedReloaded)
+		Log::Console(LogLevel::Error, "[Editor] C# reload failed; the running build keeps playing: " + error);
+	PushToast("Gameplay reload was incomplete", false);
+}
+
 void EditorLayer::ReloadGameModule()
 {
-	// A C#-only game changes no native code, so Play keeps its scene, entities and physics and only the
-	// managed build is swapped underneath them, carrying each script's state.
-	const std::filesystem::path active = ActiveProjectDirectory();
-	if (mPlaying && CSharpRuntime::IsInitialized() && ProjectScripting::HasSources(active) && !ProjectBuild::HasNativeSources(active))
+	if (mPlaying)
 	{
-		std::string error;
-		DismissBusyToasts();
-		if (ProjectScripting::Reload(active, BuildConfiguration(), error))
-		{
-			Log::Console(LogLevel::Success, "[Editor] Reloaded C# gameplay in place; Play state was kept.");
-			PushToast("Reloaded C# gameplay", false);
-		}
-		else
-		{
-			Log::Console(LogLevel::Error, "[Editor] C# reload failed; the running build keeps playing: " + error);
-			PushToast("Could not reload C# gameplay", false);
-		}
+		ReloadGameplayInPlace();
 		return;
 	}
 
@@ -9157,10 +9185,6 @@ void EditorLayer::ReloadGameModule()
 	UnloadGameModule();
 
 	const bool loaded = LoadGameModule();
-
-	// Loading leaves scripts dormant for authoring; a reload during Play reconstructs a running game.
-	if (mPlaying)
-		CSharpRuntime::SetGameplayActive(true);
 
 	// Restore the scene either way: without the module its components are simply skipped, which beats
 	// throwing the scene away because a rebuild was broken.

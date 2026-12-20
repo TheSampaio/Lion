@@ -666,6 +666,35 @@ namespace Lion
 		return true;
 	}
 
+	std::string SceneSerializer::SerializeComponentToString(const Component& component,
+		const std::vector<Reference<Entity>>& entities)
+	{
+		EntityIndices indices;
+		for (int32 index = 0; index < static_cast<int32>(entities.size()); ++index)
+			indices.emplace(entities[index].get(), index);
+
+		Json node = Json::object();
+		JsonSerializer serializer(node, &indices);
+		component.Serialize(serializer);
+		return node.dump();
+	}
+
+	bool SceneSerializer::DeserializeComponentFromString(Component& component, const std::string& text)
+	{
+		try
+		{
+			const Json node = Json::parse(text);
+			JsonSerializer serializer(node);
+			component.Deserialize(serializer);
+			return true;
+		}
+		catch (const std::exception& exception)
+		{
+			Log::Console(LogLevel::Error, LION_FORMAT_TEXT("[SceneSerializer] Invalid component JSON: {}", exception.what()));
+			return false;
+		}
+	}
+
 	bool SceneSerializer::Deserialize(const Reference<Scene>& scene, const std::string& filePath)
 	{
 		std::ifstream file(filePath);

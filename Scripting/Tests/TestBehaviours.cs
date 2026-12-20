@@ -585,6 +585,14 @@ public sealed class ChoiceProbe : Behaviour
 	public override void OnAwake() => Transform.Scale = new Vector2((int)Mode + 1);
 }
 
+/// <summary>Counts its wakes and updates into Scale, to prove a reload around it neither re-woke nor stopped it.</summary>
+public sealed class AwakeCounter : Behaviour
+{
+	private int _awakes, _updates;
+	public override void OnAwake() => _awakes++;
+	public override void OnUpdate(float deltaTime) => Transform.Scale = new Vector2(_awakes, ++_updates);
+}
+
 /// <summary>A Behaviour another script can link to from the editor.</summary>
 public sealed class LinkTarget : Behaviour { }
 

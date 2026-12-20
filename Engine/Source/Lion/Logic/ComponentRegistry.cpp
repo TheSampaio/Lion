@@ -132,4 +132,10 @@ namespace Lion
 
 		ModuleNames().clear();
 	}
+
+	bool ComponentRegistry::IsModuleComponent(const std::string& name)
+	{
+		const auto& names = ModuleNames();
+		return !name.empty() && std::find(names.begin(), names.end(), name) != names.end();
+	}
 }

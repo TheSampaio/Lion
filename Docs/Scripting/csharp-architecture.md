@@ -143,7 +143,10 @@ instances, registry entries and metadata before loading the new catalog and reco
 Compiler failures keep the live build; invalid new metadata restores the previous private catalog
 for the same project when available. Outside Play this is an explicit scene-reconstructing reload.
 
-During Play, a C#-only project reloads in place: CSharpRuntime::ReloadAssembly discovers the new
+During Play, a project reloads in place. Native game-module components are saved with their reflected
+fields and entity links, destroyed, and recreated from the rebuilt module at their place, then woken;
+their unreflected and static state starts over. The C# build is swapped by CSharpRuntime::ReloadAssembly,
+which discovers the new
 build in a fresh context first, constructs every replacement, and only then retires the old one, so a
 failed build or throwing constructor leaves the game running unchanged. Native scenes, entities,
 components and physics are untouched and OnAwake does not run again. Each instance keeps the fields
@@ -157,8 +160,7 @@ one new object, preserving shared references and cycles. Mutable static fields o
 the same way after the new type's own initializer has run; readonly statics and compiler caches start
 over. Anything that cannot be carried (a removed or renamed field, a changed type, a throwing
 constructor) starts from its initial value with a warning naming it. The native adapters are
-rebound to the new instances and refresh their field schema. A project with native sources still
-reconstructs the scene during Play, re-running Awake with gameplay active. Unload alone does not prove collection, so the SDK keeps a weak reference to every
+rebound to the new instances and refresh their field schema. Unload alone does not prove collection, so the SDK keeps a weak reference to every
 unloaded game context and the integration runner, in a later session, forces bounded collections and
 requires all of them to be reclaimed. That proves the SDK and host retain no game types; a game can
 still root itself from outside, for example through a static event on a process-wide .NET type or a

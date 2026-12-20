@@ -76,9 +76,11 @@ Apply these to every change:
   backend at this boundary rather than branching the entity/component model.
 - The game is a dynamically loaded module. Loading runs component static registration. Keep component
   factories and live instances from surviving module unload.
-- Hot reload serializes the scene, drops registry factories and live components, unloads the private DLL
-  copy, loads the rebuilt module, and deserializes. Nothing may retain a `Reference<Entity>` whose
-  component vtable points into the unloaded module.
+- Hot reload outside Play serializes the scene, drops registry factories and live components, unloads the
+  private DLL copy, loads the rebuilt module, and deserializes. During Play, `DetachModuleComponents` saves
+  and destroys only the module's components, the module is swapped, and `ReattachModuleComponents`
+  recreates them in place and wakes them; the scene, physics and C# instances keep running. Nothing may
+  retain a `Reference<Entity>` whose component vtable points into the unloaded module.
 - Keep engine, game module, editor, and launcher responsibilities separate. The launcher owns no game
   behavior.
 - The editor and game module share one `lion-core.dll` and the `/MD` runtime. This makes registry state

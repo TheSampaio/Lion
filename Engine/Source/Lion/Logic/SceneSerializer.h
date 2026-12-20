@@ -2,6 +2,7 @@
 
 namespace Lion
 {
+	class Component;
 	class Entity;
 	class Scene;
 
@@ -45,5 +46,11 @@ namespace Lion
 			const std::string& text);
 		static LION_API bool DeserializeEntityTreeDefinitionInto(const Reference<Scene>& scene,
 			const Reference<Entity>& root, const std::string& text, bool preserveRootTransform);
+
+		// One component's fields, for recreating it in place. Entity links are saved as places in 'entities';
+		// after DeserializeComponentFromString, Component::LinkReferences with the same list resolves them.
+		static LION_API std::string SerializeComponentToString(const Component& component,
+			const std::vector<Reference<Entity>>& entities);
+		static LION_API bool DeserializeComponentFromString(Component& component, const std::string& text);
 	};
 }

@@ -47,5 +47,5 @@ $runtime = Join-Path $managedRoot "Lion.Engine\$managedConfiguration\net10.0"
 $examples = Join-Path $managedRoot "Lion.Scripting.Examples\$managedConfiguration\net10.0\Lion.Scripting.Examples.dll"
 $tests = Join-Path $managedRoot "Lion.Scripting.Tests\$managedConfiguration\net10.0\Lion.Scripting.Tests.dll"
 $invalid = Join-Path $managedRoot "Lion.Scripting.Invalid\$managedConfiguration\net10.0\Lion.Scripting.Invalid.dll"
-& $executable $runtime (Join-Path $hostfxr.FullName 'hostfxr.dll') $examples $tests $invalid
+& $executable $runtime (Join-Path $hostfxr.FullName 'hostfxr.dll') $examples $tests $invalid (Join-Path $sdk 'lion-game.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Native/managed scripting integration checks failed.' }

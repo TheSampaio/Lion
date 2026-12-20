@@ -506,9 +506,15 @@ private:
 
 	// Game module lifecycle. LoadGameModule loads a copy of Game.dll, leaving the original writable so
 	// it can be rebuilt while the editor runs; ReloadGameModule swaps in that rebuild, taking the
-	// scene out and back through its serialized form so no object outlives the code behind it.
+	// scene out and back through its serialized form so no object outlives the code behind it. During
+	// Play it swaps only the module's components and the C# build, keeping the running scene.
 	bool LoadGameModule();
 	void ReloadGameModule();
+	void ReloadGameplayInPlace();
+
+	// Copies the module to load next to the editor's data, returning the copy, or nothing when there is no
+	// module or the copy failed. The loaded copy is locked, so this runs only while no module is loaded.
+	std::filesystem::path StageGameModule();
 
 	// Drops the module and everything that is code inside it — the registries' factories, and the
 	// components whose vtables live there. A reload does this before loading the rebuilt module; the

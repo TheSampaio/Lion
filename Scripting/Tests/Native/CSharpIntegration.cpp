@@ -5,6 +5,8 @@
 #include <Lion/Logic/Reflector.h>
 #include <Lion/Core/Filesystem.h>
 #include <Lion/Core/Vault.h>
+#include <Lion/Core/DynamicLibrary.h>
+#include <Lion/Core/GameModule.h>
 
 #include <chrono>
 #include <filesystem>
@@ -106,6 +108,28 @@ namespace
 		Reference<Entity> mTarget, mHelper;
 	};
 
+	// Writes, or reads back, one integer field by name.
+	class IntField final : public Reflector
+	{
+	public:
+		IntField(std::string name, std::optional<int32> write = std::nullopt) : mName(std::move(name)), mWrite(write) {}
+		void Field(const char8*, float32&) override {}
+		void Field(const char8* name, int32& value) override
+		{
+			if (mName != name) return;
+			if (mWrite) value = *mWrite;
+			read = value;
+		}
+		void Field(const char8*, bool&) override {}
+		void Field(const char8*, std::string&) override {}
+		void Field(const char8*, Vector&) override {}
+		void FieldAsset(const char8*, std::string&) override {}
+		std::optional<int32> read;
+	private:
+		std::string mName;
+		std::optional<int32> mWrite;
+	};
+
 	// Reads back where the links of a loaded LinkProbe point.
 	class LinkRead final : public Reflector
 	{
@@ -162,7 +186,7 @@ int main(int argc, const char* argv[])
 {
 	try
 	{
-		Require(argc == 6, "usage: CSharpIntegration <runtime-dir> <hostfxr> <examples-dll> <tests-dll> <invalid-dll>");
+		Require(argc == 7, "usage: CSharpIntegration <runtime-dir> <hostfxr> <examples-dll> <tests-dll> <invalid-dll> <game-module>");
 		std::string error;
 		Require(!CSharpRuntime::Initialize("missing", argv[2], error), "Missing runtime must fail cleanly.");
 		Require(CSharpRuntime::Initialize(argv[1], argv[2], error), error);
@@ -316,6 +340,47 @@ int main(int argc, const char* argv[])
 			loadedLinker->GetComponents().front()->Reflect(after);
 			Require(after.targets["Target"] == nullptr, "A destroyed link target was still named.");
 			loadedLinks->Clear();
+		}
+
+		// A game module rebuilt during play swaps only its own components; the running scene keeps the rest.
+		{
+			DynamicLibrary module;
+			Require(LoadGameModule(module, argv[6]), "The Sandbox game module did not load.");
+			Reference<Scene> running = MakeReference<Scene>();
+			Reference<Entity> brick = MakeReference<Entity>();
+			brick->SetName("Reload Brick");
+			RigidBody2D* body = brick->AddComponent<RigidBody2D>(BodyType::Static);
+			brick->AddComponent<BoxCollider2D>(20.0f, 10.0f);
+			Component* native = brick->AddComponentByName("Brick");
+			Require(native != nullptr, "The game module did not register Brick.");
+			IntField hitPoints("Hit Points", 4);
+			native->Reflect(hitPoints);
+			brick->AddComponent<CSharpScript>("Lion.Scripting.Tests.AwakeCounter");
+			running->Add(brick);
+			for (int32 index = 0; index < 3; index++) running->OnUpdate(1.0f / 60.0f);
+			const uint64 instance = brick->GetComponent<CSharpScript>()->GetInstance();
+			const b2BodyId bodyId = body->GetBodyId();
+
+			DetachedComponents detached = DetachModuleComponents(*running);
+			Require(detached.GetCount() == 1 && brick->GetComponents().size() == 3, "Detaching took more than the module's components.");
+			UnloadGameModule(module);
+			Require(LoadGameModule(module, argv[6]), "The rebuilt game module did not load.");
+			Require(ReattachModuleComponents(detached) == 0, "A module component was not recreated.");
+
+			const auto& components = brick->GetComponents();
+			IntField restored("Hit Points");
+			components[2]->Reflect(restored);
+			Require(components.size() == 4 && components[2]->GetTypeName() == "Brick" && restored.read == 4,
+				"The recreated component lost its place or its fields.");
+			Require(brick->GetComponent<RigidBody2D>() == body && B2_ID_EQUALS(body->GetBodyId(), bodyId)
+				&& brick->GetComponent<CSharpScript>()->GetInstance() == instance && running->GetEntities().size() == 1,
+				"Reloading the module disturbed the rest of the running scene.");
+			running->OnUpdate(1.0f / 60.0f);
+			Require(brick->GetTransform()->GetScale() == Vector2(1, 4), "The scene's other scripts woke again or stopped updating.");
+			// Nothing may hold an entity, and so a module component, past the module it came from.
+			running->Clear();
+			brick.reset();
+			UnloadGameModule(module);
 		}
 
 		Reference<Scene> scene = MakeReference<Scene>();
