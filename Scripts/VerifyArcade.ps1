@@ -1,11 +1,12 @@
 param(
-	[Parameter(Mandatory)][ValidateRange(1,5)][int]$Game,
+	[Parameter(Mandatory)][ValidateRange(1,10)][int]$Game,
 	[string]$PlayerDirectory, [string]$OutputDirectory, [string]$ExportDirectory,
 	[switch]$Campaign, [switch]$Presentation
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$title = @('Paddle Duel', 'Shard Breaker', 'Coil', 'Ricochet Tanks', 'Last Stand')[$Game - 1]
+$catalog = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Arcade/Projects.psd1')
+$title = $catalog.Titles[$Game - 1]
 $slug = '{0:00}-{1}' -f $Game, $title.ToLowerInvariant().Replace(' ', '-')
 $project = Join-Path $repo "Games/$slug"
 if (-not $OutputDirectory) {
@@ -41,6 +42,12 @@ public static class ArcadeOwnedWindow
 {
 	public delegate bool Callback(IntPtr window, IntPtr argument);
 	[StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+	[StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+	[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect rectangle);
+	[DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
+	[DllImport("user32.dll")] public static extern bool GetCursorPos(out Point point);
+	[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+	[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
 	[DllImport("user32.dll")] public static extern bool EnumWindows(Callback callback, IntPtr argument);
 	[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint owner);
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
@@ -223,6 +230,7 @@ function ReturnToTitle {
 }
 
 . (Join-Path $PSScriptRoot 'Arcade/DriveArcade.ps1')
+. (Join-Path $PSScriptRoot 'Arcade/DriveSecondSet.ps1')
 
 try {
 	$env:LION_ARCADE_REPORT = $report
@@ -243,6 +251,11 @@ try {
 			3 { Verify-Coil }
 			4 { Verify-RicochetTanks }
 			5 { Verify-LastStand }
+			6 { Verify-SoftTouchdown }
+			7 { Verify-DriftRocks }
+			8 { Verify-CityShield }
+			9 { Verify-Crossing }
+			10 { Verify-SwarmFormation }
 		}
 	}
 	if ((State).Screen -eq 'Play') { ReturnToTitle }

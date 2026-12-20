@@ -6,9 +6,9 @@ using System.IO;
 
 public static class LionArcadeAssets
 {
-	private static readonly string[] Ground = { "#111318", "#19120F", "#0B1720", "#191D13", "#0F1329" };
-	private static readonly string[] Bright = { "#FFBA59", "#F6976C", "#A3F464", "#E1D674", "#6FF8EE" };
-	private static readonly string[] Cool = { "#71D9FF", "#FFD997", "#51CDBB", "#F89468", "#B48BFF" };
+	private static readonly string[] Ground = { "#111318", "#19120F", "#0B1720", "#191D13", "#0F1329", "#122333", "#1D1729", "#14242A", "#112B28", "#211630" };
+	private static readonly string[] Bright = { "#FFBA59", "#F6976C", "#A3F464", "#E1D674", "#6FF8EE", "#FFC38A", "#F9A6FF", "#8EF0DC", "#DFEF91", "#FFB2DD" };
+	private static readonly string[] Cool = { "#71D9FF", "#FFD997", "#51CDBB", "#F89468", "#B48BFF", "#94DFF4", "#FBBE76", "#FFD08B", "#81D4D4", "#92C8FF" };
 
 	public static void Generate(string assets, int game)
 	{
@@ -46,6 +46,11 @@ public static class LionArcadeAssets
 						case 3: g.DrawEllipse(hairline, x, y, 2, 2); break;
 						case 4: g.DrawLine(hairline, x, y, x + 13, y - 3); break;
 						case 5: g.DrawRectangle(hairline, x, y, i % 7 == 0 ? 3 : 1, i % 7 == 0 ? 3 : 1); break;
+						case 6: g.DrawEllipse(hairline, x, y, 2, 2); break;
+						case 7: g.DrawLine(hairline, x, y, x + i % 7, y + 2); break;
+						case 8: g.DrawLine(hairline, x, y, x + 5, y + 5); break;
+						case 9: g.DrawArc(hairline, x, y, 14, 5, 12, 160); break;
+						case 10: g.DrawLine(hairline, x, y, x, y + i % 9); break;
 					}
 				}
 				foreach (int x in new[] {46, 1234})
@@ -72,7 +77,8 @@ public static class LionArcadeAssets
 		}
 
 		int[][] pieces = { new[] {0, 1}, new[] {0, 1, 2}, new[] {0, 1, 2, 3}, new[] {0, 1, 3}, new[] {1, 2, 3} };
-		foreach (int shape in pieces[game - 1])
+		int[] gamePieces = game <= 5 ? pieces[game - 1] : (game == 6 ? new[] {1, 2, 3} : new[] {0, 1, 2, 3});
+		foreach (int shape in gamePieces)
 			using (var image = Tile())
 			using (var g = Canvas(image))
 			{
@@ -102,7 +108,10 @@ public static class LionArcadeAssets
 		for (int i = 0; i < points.Length; i++) points[i] = new Point(xy[2 * i], xy[2 * i + 1]);
 		return points;
 	}
-	private static void Save(Bitmap image, string folder, string name) => image.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+	private static void Save(Bitmap image, string folder, string name)
+	{
+		image.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+	}
 	private static void DrawGlyph(Graphics g, int game, Color accent, Color secondary)
 	{
 		using (var a = new SolidBrush(accent))
@@ -123,9 +132,14 @@ public static class LionArcadeAssets
 				case 4:
 					g.FillPolygon(a, Points(43, 45, 77, 45, 87, 59, 87, 86, 40, 86, 40, 54));
 					g.DrawLine(p, 61, 63, 89, 35); g.FillEllipse(b, 53, 55, 19, 19); break;
-				default:
+				case 5:
 					g.FillPolygon(a, Points(64, 34, 94, 82, 64, 73, 34, 82));
 					g.FillEllipse(b, 59, 53, 10, 14); break;
+				default:
+					var state = g.Save();
+					g.TranslateTransform(29, 29); g.ScaleTransform(0.55f, 0.55f);
+					using (var dark = new SolidBrush(Color.FromArgb(46, 52, 69))) DrawNewPiece(g, game, 1, a, b, dark);
+					g.Restore(state); break;
 			}
 		}
 	}
@@ -137,8 +151,19 @@ public static class LionArcadeAssets
 		{
 			if (shape == 0)
 			{
+				if (game == 8)
+				{
+					using (var ring = new Pen(Color.White, 6)) g.DrawEllipse(ring, 4, 4, 120, 120);
+					for (int i = 0; i < 4; i++) g.FillEllipse(light, i % 2 == 0 ? 62 : 2 + i / 2 * 119, i % 2 == 0 ? 2 + i / 2 * 119 : 62, 7, 7);
+					return;
+				}
 				g.FillPolygon(shade, Points(64, 2, 109, 21, 126, 64, 109, 106, 64, 126, 20, 108, 2, 64, 20, 20));
 				g.FillPolygon(light, Points(64, 9, 108, 44, 104, 77, 69, 110, 33, 79, 27, 45));
+				return;
+			}
+			if (game > 5)
+			{
+				DrawNewPiece(g, game, shape, light, shade, dark);
 				return;
 			}
 			if (game == 5 && shape <= 3)
@@ -165,6 +190,69 @@ public static class LionArcadeAssets
 				g.FillRectangle(dark, 29, 29, 16, 21); g.FillRectangle(dark, 83, 29, 16, 21);
 			}
 		}
+	}
+
+	private static void DrawNewPiece(Graphics g, int game, int shape, Brush light, Brush shade, Brush dark)
+	{
+		if (game == 6)
+		{
+			if (shape == 1)
+			{
+				g.FillPolygon(shade, Points(23,114, 31,90, 97,90, 105,114, 92,116, 85,102, 43,102, 36,116));
+				g.FillPolygon(light, Points(22,84, 38,49, 48,16, 80,16, 90,49, 106,84, 88,99, 40,99));
+				g.FillPolygon(dark, Points(47,28, 81,28, 86,56, 42,56));
+			}
+			else if (shape == 2) g.FillPolygon(light, Points(64,126, 19,8, 64,24, 109,8));
+			else { g.FillRectangle(shade, 3, 40, 122, 68); g.FillRectangle(light, 3, 32, 122, 35); g.FillRectangle(dark, 16, 75, 96, 15); }
+			return;
+		}
+		if (game == 7 && shape == 2)
+		{
+			g.FillPolygon(shade, Points(5,59, 13,38, 42,14, 88,4, 109,29, 122,69, 107,107, 75,122, 26,103));
+			g.FillPolygon(light, Points(13,38, 42,14, 88,4, 79,33, 49,58, 43,86, 5,59));
+			g.FillPolygon(dark, Points(79,55, 100,72, 89,92, 62,82)); return;
+		}
+		if (game == 7 && shape == 3)
+		{
+			g.FillEllipse(shade, 4, 46, 120, 49); g.FillEllipse(light, 34, 27, 62, 41); g.FillEllipse(dark, 47, 39, 34, 21); return;
+		}
+		if (game == 8 && shape == 3)
+		{
+			g.FillPolygon(shade, Points(5,120, 5,76, 19,76, 19,43, 40,43, 40,60, 56,60, 56,17, 79,17, 79,36, 98,36, 98,69, 122,69, 122,120));
+			for (int x = 25; x < 113; x += 16) g.FillRectangle(light, x, 84, 7, 13);
+			return;
+		}
+		if (game == 8 && shape == 2)
+		{
+			g.FillPolygon(shade, Points(64,8, 103,58, 65,116, 25,58)); g.FillPolygon(light, Points(64,8, 90,56, 64,80, 38,56)); return;
+		}
+		if (game == 9)
+		{
+			if (shape == 1)
+			{
+				g.FillEllipse(shade, 14, 19, 100, 95); g.FillEllipse(light, 26, 16, 76, 75);
+				g.FillEllipse(dark, 40, 34, 48, 32); g.FillRectangle(shade, 45, 90, 38, 29);
+			}
+			else
+			{
+				g.FillRectangle(dark, 17, 24, 80, 83);
+				g.FillPolygon(shade, Points(6,49, 20,23, 98,23, 122,54, 122,89, 104,103, 13,103, 6,88));
+				g.FillPolygon(light, Points(19,48, 33,32, 91,32, 107,48, 107,74, 19,74));
+				if (shape == 3) for (int x = 24; x < 100; x += 20) g.FillRectangle(dark, x, 42, 4, 44);
+				else g.FillRectangle(dark, 77, 47, 24, 16);
+			}
+			return;
+		}
+		if (game == 10 && shape > 1)
+		{
+			int crown = shape == 2 ? 31 : 16;
+			g.FillPolygon(shade, Points(4,37, 34,55, 42,31, 64,crown, 86,31, 94,55, 124,37, 105,93, 81,103, 64,87, 47,103, 23,93));
+			g.FillPolygon(light, Points(20,53, 49,57, 64,crown + 10, 79,57, 108,53, 83,83, 45,83));
+			g.FillRectangle(dark, 51, 65, 26, 12); return;
+		}
+		g.FillPolygon(shade, Points(4,106, 26,63, 44,69, 64,9, 84,69, 102,63, 124,106, 83,93, 64,117, 45,93));
+		g.FillPolygon(light, Points(18,94, 47,77, 64,14, 81,77, 110,94, 77,86, 64,102, 51,86));
+		g.FillEllipse(dark, 54, 49, 20, 29);
 	}
 
 	private static void WriteWave(string path, double length, Func<double,double> sample)
@@ -203,10 +291,15 @@ public static class LionArcadeAssets
 			new[] {0,3,7,12, 3,10,15,10, 5,12,17,8, 2,5,14,7},
 			new[] {0,12,5,7, 0,15,7,5, 3,15,10,8, 5,17,8,12},
 			new[] {0,7,0,10, 3,7,3,14, 5,12,5,15, 2,9,2,14},
-			new[] {0,12,10,7, 2,14,12,9, 5,17,15,12, 3,15,14,10}
+			new[] {0,12,10,7, 2,14,12,9, 5,17,15,12, 3,15,14,10},
+			new[] {0,7,15,12, 5,12,19,17, 3,10,17,15, 2,9,14,21},
+			new[] {0,12,6,13, 3,15,10,18, 0,7,12,19, 5,17,8,20},
+			new[] {0,7,16,12, 4,11,14,16, 5,12,17,21, 2,9,14,21},
+			new[] {0,4,7,12, 5,9,12,17, 7,11,14,19, 4,7,11,16},
+			new[] {0,7,12,19, 1,8,13,20, 5,12,17,24, 3,10,15,22}
 		};
-		double step = new[] {0.44, 0.37, 0.49, 0.31, 0.34}[game - 1];
-		double root = new[] {98.0, 110.0, 87.31, 73.42, 82.41}[game - 1];
+		double step = new[] {0.44, 0.37, 0.49, 0.31, 0.34, 0.55, 0.28, 0.46, 0.39, 0.29}[game - 1];
+		double root = new[] {98.0, 110.0, 87.31, 73.42, 82.41, 65.41, 92.50, 103.83, 116.54, 69.30}[game - 1];
 		int[] notes = tracks[game - 1];
 		WriteWave(Path.Combine(folder, "Score.wav"), step * notes.Length, t =>
 		{

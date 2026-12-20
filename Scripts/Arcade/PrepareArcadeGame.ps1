@@ -1,10 +1,9 @@
-param([Parameter(Mandatory)][ValidateRange(1,5)][int]$Game)
+param([Parameter(Mandatory)][ValidateRange(1,10)][int]$Game)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$names = @('Paddle Duel', 'Shard Breaker', 'Coil', 'Ricochet Tanks', 'Last Stand')
-$types = @('PaddleDuel', 'ShardBreaker', 'Coil', 'RicochetTanks', 'LastStand')
-$name = $names[$Game - 1]
-$type = $types[$Game - 1]
+$catalog = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Projects.psd1')
+$name = $catalog.Titles[$Game - 1]
+$type = $name.Replace(' ', '')
 $slug = '{0:00}-{1}' -f $Game, $name.ToLowerInvariant().Replace(' ', '-')
 $project = Join-Path $repo "Games/$slug"
 $assets = Join-Path $project 'Assets'
