@@ -202,6 +202,9 @@ namespace Lion
 		// A host such as the editor can identify the rectangle where that frame is displayed.
 		static LION_API Vector2 GetPointerPosition();
 		static LION_API void SetPointerViewport(const Vector2& position, const Size& size);
+
+		// The window pixel that GetPointerPosition reports as 'pointer', its inverse.
+		static Vector2 GetWindowPointer(const Vector2& pointer);
 		static LION_API bool IsGamepadConnected(int32 gamepad = 0);
 		static LION_API std::string GetGamepadName(int32 gamepad = 0);
 		static LION_API bool GetGamepadButtonPress(GamepadButton button, int32 gamepad = 0);

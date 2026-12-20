@@ -46,6 +46,10 @@ namespace Lion
 		// The cursor is over an edge the window resizes by. The platform answers that question already, for
 		// every mouse move; the GUI needs the answer so it stops setting a cursor of its own over the edge.
 		bool pointerOnResizeBorder = false;
+
+		// Whether showing the window takes the keyboard focus. A window started by a test harness appears
+		// without taking it, so the person at the machine keeps typing where they were.
+		bool focusOnShow = true;
 	};
 
 	// Platform windowing backend.

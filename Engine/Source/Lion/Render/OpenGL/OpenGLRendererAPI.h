@@ -14,5 +14,6 @@ namespace Lion
 		void Clear() override;
 		void SetWireframe(bool enabled) override;
 		void DrawIndexed(uint32 indexCount) override;
+		void ReadFrame(uint32 width, uint32 height, std::vector<uint8>& pixels) override;
 	};
 }

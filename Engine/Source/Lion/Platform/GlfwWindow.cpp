@@ -413,6 +413,7 @@ namespace Lion
 		glfwWindowHint(GLFW_CLIENT_API, RendererAPI::GetAPI() == GraphicsAPI::OpenGL ? GLFW_OPENGL_API : GLFW_NO_API);
 		glfwWindowHint(GLFW_VISIBLE, false);
 		glfwWindowHint(GLFW_RESIZABLE, mData->resizable ? GLFW_TRUE : GLFW_FALSE);
+		glfwWindowHint(GLFW_FOCUS_ON_SHOW, mData->focusOnShow ? GLFW_TRUE : GLFW_FALSE);
 
 		// Created at its windowed size, always — not maximised through the hint. The window is hidden until
 		// Show(), so it is maximised here while nobody is looking: there is no create-then-resize jump to see,

@@ -237,8 +237,9 @@ namespace ProjectScripting
 			Lion::Log::Console(Lion::LogLevel::Error, "[Editor] C# shutdown failed: " + error);
 	}
 
-	bool PackPlayer(const std::filesystem::path& project, const std::filesystem::path& sdkDirectory,
-		const std::filesystem::path& destination, std::string& runtimeVersion, std::string& error)
+	bool PackPlayer(const std::filesystem::path& project, const std::string& configuration,
+		const std::filesystem::path& sdkDirectory, const std::filesystem::path& destination,
+		std::string& runtimeVersion, std::string& error)
 	{
 		const auto host = HostfxrPath();
 		if (host.empty()) { error = "Install the Windows x64 .NET 10 SDK/runtime to package C# gameplay."; return false; }
@@ -268,7 +269,7 @@ namespace ProjectScripting
 			{
 				const bool regular = it->is_regular_file(code);
 				if (code) break;
-				if (!regular || it->path().extension() == ".pdb") continue;
+				if (!regular || (it->path().extension() == ".pdb" && configuration == "Shipping")) continue;
 				const auto target = destination / "Managed" / it->path().lexically_relative(source);
 				std::filesystem::create_directories(target.parent_path(), code);
 				if (!code) std::filesystem::copy_file(it->path(), target,
@@ -279,7 +280,7 @@ namespace ProjectScripting
 			return !code;
 		};
 		if (!copyManaged(sdkDirectory / "Managed")
-			|| !copyManaged(AssemblyPath(project, "Shipping").parent_path())
+			|| !copyManaged(AssemblyPath(project, configuration).parent_path())
 			|| !copy(host.parent_path(), destination / "Dotnet" / "host" / "fxr" / runtimeVersion)
 			|| !copy(framework, destination / "Dotnet" / "shared" / "Microsoft.NETCore.App" / runtimeVersion))
 			return false;

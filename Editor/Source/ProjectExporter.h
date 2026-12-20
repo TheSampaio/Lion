@@ -9,6 +9,11 @@ namespace ProjectExporter
 	{
 		std::filesystem::path destination;
 		std::string executableName;
+
+		// Shipping is what a game ships as. Debug and Release export a development player instead — with its
+		// logs, symbols and test automation — for checking a game outside the editor; they need the engine's
+		// own build tree, since an installed editor carries only the Shipping runtime.
+		std::string configuration = "Shipping";
 		bool sealAssets = true;
 		bool includeLicenses = true;
 		bool includeIcons = true;

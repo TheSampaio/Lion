@@ -212,6 +212,18 @@ namespace Lion
 			(0.5f - y) * static_cast<float32>(Window::kDefaultViewportHeight));
 	}
 
+	Vector2 Input::GetWindowPointer(const Vector2& pointer)
+	{
+		const Size windowSize = Window::GetSize();
+		const float32 viewportWidth = sPointerViewportSize.width > 0.0f
+			? sPointerViewportSize.width : windowSize.width;
+		const float32 viewportHeight = sPointerViewportSize.height > 0.0f
+			? sPointerViewportSize.height : windowSize.height;
+		const float32 x = pointer.x / static_cast<float32>(Window::kDefaultViewportWidth) + 0.5f;
+		const float32 y = 0.5f - pointer.y / static_cast<float32>(Window::kDefaultViewportHeight);
+		return Vector2(sPointerViewportPosition.x + x * viewportWidth, sPointerViewportPosition.y + y * viewportHeight);
+	}
+
 	void Input::SetPointerViewport(const Vector2& position, const Size& size)
 	{
 		sPointerViewportPosition = position;

@@ -12,9 +12,11 @@
 #include <Lion/Core/Vault.h>
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 namespace ProjectExporter
 {
@@ -131,32 +133,46 @@ namespace ProjectExporter
 		}
 
 		const bool managed = ProjectScripting::HasSources(projectDirectory);
+		const std::string& buildConfiguration = options.configuration;
+
+		if (buildConfiguration != "Debug" && buildConfiguration != "Release" && buildConfiguration != "Shipping")
+		{
+			result.message = "The export configuration must be Debug, Release or Shipping.";
+			return result;
+		}
 
 		const std::filesystem::path root = Projects::EngineRootDirectory();
+
+		if (root.empty() && buildConfiguration != "Shipping")
+		{
+			result.message = "A development player needs the engine's build tree; this editor carries only Shipping.";
+			return result;
+		}
+
 		const std::filesystem::path runtime = root.empty()
 			? std::filesystem::path(Lion::ResourceRootDirectory()) / "ExportTemplates" / "Windows"
-			: root / "Build" / "Bin" / "Shipping" / "Launcher";
+			: root / "Build" / "Bin" / buildConfiguration / "Launcher";
 		const std::filesystem::path sdk = root.empty()
 			? std::filesystem::path(Lion::ResourceRootDirectory())
-			: root / "Build" / "Bin" / "Shipping" / "Mane";
+			: root / "Build" / "Bin" / buildConfiguration / "Mane";
 
 		const std::filesystem::path launcher = runtime / "lion-launcher.exe";
 		if (!std::filesystem::is_regular_file(launcher, code) || !ProjectBuild::Available(sdk))
 		{
-			result.message = "The Windows Shipping runtime is unavailable. Build the Shipping configuration first.";
+			result.message = "The Windows " + buildConfiguration + " runtime is unavailable. Build the " + buildConfiguration + " configuration first.";
 			return result;
 		}
 
 		if (!std::filesystem::is_regular_file(runtime / Lion::kEngineSplashFile, code))
 		{
-			result.message = "The Windows Shipping runtime is missing the engine splash. Rebuild or reinstall the Shipping tools.";
+			result.message = "The Windows " + buildConfiguration + " runtime is missing the engine splash. Rebuild or reinstall the " + buildConfiguration + " tools.";
 			return result;
 		}
 
 		std::string buildError;
 
-		if (!ProjectBuild::Build(projectDirectory, "Shipping", sdk, result.buildOutput, buildError)
-			|| !ProjectScripting::Build(projectDirectory, "Shipping", sdk, result.buildOutput, buildError))
+		if (!ProjectBuild::Build(projectDirectory, buildConfiguration, sdk, result.buildOutput, buildError)
+			|| !ProjectScripting::Build(projectDirectory, buildConfiguration, sdk, result.buildOutput, buildError))
 		{
 			result.message = buildError;
 			return result;
@@ -218,7 +234,7 @@ namespace ProjectExporter
 		if (!CopyFile(launcher, staging / (executableName.string() + ".exe"), copyError)
 			|| !CopyFile(runtime / "lion-core.dll", staging / "lion-core.dll", copyError)
 			|| !CopyFile(runtime / "lion-platform.dll", staging / "lion-platform.dll", copyError)
-			|| !CopyFile(ProjectBuild::ModulePath(projectDirectory, "Shipping"), staging / Lion::kGameModuleFile, copyError)
+			|| !CopyFile(ProjectBuild::ModulePath(projectDirectory, buildConfiguration), staging / Lion::kGameModuleFile, copyError)
 			|| !CopyDirectory(runtime / "Images", staging / "Images", copyError)
 			|| !CopyDirectory(runtime / "Shaders", staging / "Shaders", copyError)
 			|| (options.includeIcons && !CopyDirectory(runtime / "Icons", staging / "Icons", copyError))
@@ -228,7 +244,7 @@ namespace ProjectExporter
 			return fail(copyError);
 
 		std::string runtimeVersion;
-		if (managed && !ProjectScripting::PackPlayer(projectDirectory, sdk, staging, runtimeVersion, copyError))
+		if (managed && !ProjectScripting::PackPlayer(projectDirectory, buildConfiguration, sdk, staging, runtimeVersion, copyError))
 			return fail(copyError);
 		const auto entry = Projects::DefaultScene(projectDirectory).lexically_relative(projectDirectory / "Assets");
 		if (entry.empty() || *entry.begin() == "..")
@@ -241,7 +257,15 @@ namespace ProjectExporter
 		configuration.close();
 		if (code || !configuration) return fail("Could not write the scene-player configuration.");
 
-		std::filesystem::rename(staging, output, code);
+		// A virus scanner opens freshly copied executables for a moment, and a folder holding an open file
+		// cannot be renamed; that is a reason to wait briefly, not to fail the export.
+		for (Lion::int32 attempt = 0; attempt < 20; ++attempt)
+		{
+			std::filesystem::rename(staging, output, code);
+			if (!code)
+				break;
+			std::this_thread::sleep_for(std::chrono::milliseconds(250));
+		}
 
 		if (code)
 			return fail("Could not finish the export: " + code.message());
