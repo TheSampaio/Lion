@@ -1,0 +1,7 @@
+<Project>
+  <!-- Every build artifact lands under the repository's Build folder, like the rest of Lion. -->
+  <PropertyGroup>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\Build\Mcp\Bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\Build\Mcp\Obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

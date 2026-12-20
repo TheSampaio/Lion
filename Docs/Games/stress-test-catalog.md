@@ -20,6 +20,8 @@ the earlier ones proved, and an engine gap found early is cheaper to close than 
 - **The engine stays general.** A game that needs something Lion lacks (see the last column) gets it as a
   reusable engine or SDK capability with tests and documentation, in its own commit, before the game uses
   it. Game-specific behavior stays in the game. When the boundary is unclear, ask the owner.
+- **Build with the Lion MCP server.** Register `lion-mcp.exe` ([guide](../Tools/mcp.md)) to look up the API,
+  compile, run, play and screenshot a game without the editor's window.
 - **Verified, like Aster Circuit.** Each game ships a README (controls, rules, what it proves) and an
   automated check in the style of `Scripts/VerifyAsterCircuit.ps1`: export it, drive it through its main
   path, and assert the outcome. Record frame time and entity count at its heaviest moment.

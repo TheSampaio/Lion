@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "lion": {
+      "command": "Build/Bin/Debug/Mcp/lion-mcp.exe",
+      "args": ["--root", "."]
+    }
+  }
+}

@@ -72,6 +72,10 @@ IF DEFINED PLATFORM_TOOLSET SET TOOLSET_ARGUMENT=-p:PlatformToolset=%PLATFORM_TO
 ECHO [Lion] Building %CONFIG%...
 "%MSBUILD%" Lion.sln -p:Configuration=%CONFIG% -p:Platform=x64 %TOOLSET_ARGUMENT% -m -v:minimal -nologo || EXIT /B 1
 
+:: --- MCP server ---------------------------------------------------------------------------------
+:: The agent-facing server sits beside the editor it drives. It is .NET, so it is not in the solution.
+CALL "%~dp0BuildMcp.bat" %CONFIG% || EXIT /B 1
+
 ECHO.
 ECHO [Lion] Done. The editor is at Build\Bin\%CONFIG%\Mane\Lion.exe
 ENDLOCAL
