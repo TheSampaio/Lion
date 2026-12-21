@@ -509,8 +509,33 @@ public sealed class LayerProbe : Behaviour
 			&& MathF.Abs(fraction - 0.55f) < 0.001f, "A descending sweep missed the slope.");
 		Expect(!slope.TryLand(new(5, -2), new(5, 8), out _, out _) && !slope.TryLand(new(20, 8), new(20, -2), out _, out _),
 			"A one-way landing accepted upward movement or crossed an endpoint.");
+		var flat = new OneWaySurface(new(-620, -209), new(516, -209));
+		var foot = new Vector2(-404, -209);
+		for (int i = 0; i < 180; i++)
+		{
+			var next = foot + new Vector2(4.5f, -0.3f);
+			Expect(flat.TryLand(foot, next, out var contact, out _) && contact.Y == -209,
+				"Repeated standing sweeps drifted through a horizontal platform.");
+			foot = new(next.X, contact.Y);
+		}
 		var markerB = Place("Marker B", new Vector2(330, 0), BodyType.Static, new Vector2(10), 3);
 		var markerC = Place("Marker C", new Vector2(400, 50), BodyType.Static, new Vector2(10), 4);
+		bool[] tiles = [true, true, false, true, true, true];
+		var merged = SolidTilemap.Merge(tiles, 3, 2);
+		Expect(merged.SequenceEqual(new SolidTilemap.Region[] { new(0, 0, 2, 2), new(2, 1, 1, 1) }),
+			"Merging solid terrain did not preserve the empty tile.");
+		var tileBoxes = SolidTilemap.CreateColliders(scene, tiles, 3, 2, new(500, 0), new(10), 6, 0);
+		Expect(tileBoxes.Length == 2 && scene.Raycast(new(505, 40), new(0, -50), out var ground, layers: 1u << 6)
+			&& ground.Entity == tileBoxes[0] && MathF.Abs(ground.Position.Y - 20) < 1, "A merged native collider missed its roof.");
+		var layer = new ParallaxLayer(new(10, 20), new(0.25f, 0.5f));
+		Expect(layer.Position(new(100, 40)) == new Vector2(85, 40)
+			&& layer.RepeatX(new(-100, 40), 50) == new Vector2(-115, 40), "Parallax projection or backward wrap failed.");
+		var looping = new SpriteAnimationClip(2, 2, 1, 3, 0.125f, new(28));
+		var once = new SpriteAnimationClip(2, 2, 1, 3, 0.125f, new(28), false);
+		Expect(looping.Region(1) == (new Vector2(0, 0.5f), new Vector2(0.5f, 1))
+			&& looping.FrameAt(0.5) == 1 && once.FrameAt(6) == 2, "Sprite atlas indexing or playback bounds failed.");
+		tileBoxes[0].Destroy();
+		tileBoxes[1].Destroy();
 
 		var ghostBox = _ghost.GetComponent<BoxCollider2D>()!;
 		Expect(ghostBox.Layer == 1 && ghostBox.CollidesWith == ~1u, "Collider layers did not round trip.");

@@ -104,6 +104,23 @@ slopes. Pass the previous and proposed foot positions and use the earliest repor
 platforms. A supported controller can follow the slope with `TryHeight`. The helpers leave movement
 state, ladder logic and the choice of simulation timestep with the caller.
 
+`SolidTilemap.Merge` converts a bottom-up row-major solid mask into non-overlapping rectangles. For
+native collision, `CreateColliders` places one static box per merged region with a configurable layer
+and mask. Pass the lower-left world corner and tile size. The game owns the returned entities and
+can rebuild edited areas when loading a room. Rendering, materials and one-way platforms have their
+own data and can use these rectangles or the original tile mask.
+
+## Parallax and sprite strips
+
+`ParallaxLayer.Position` offsets an anchor in world space so the camera sees the selected fraction of
+its movement. Use zero for a stationary screen layer and one for ordinary world scenery.
+`RepeatX` wraps the offset for a repeated strip. Place the neighboring copies a strip width apart.
+
+Assign an atlas texture to a `SpriteRenderer`, then use `SpriteAnimator.Play` and `Update` to cycle
+its `SpriteAnimationClip`. Clips describe contiguous uniform frames ordered from the lower left.
+They may loop or hold their last frame. Replaying the current clip preserves progress unless an
+explicit restart is passed. A game's controller selects clips and owns its gameplay timing.
+
 Core-only renderer buffers, OS/editor integration
 and native module ownership are intentionally not public gameplay APIs. See [coverage](csharp-parity.md).
 

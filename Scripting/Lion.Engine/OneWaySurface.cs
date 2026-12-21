@@ -24,7 +24,7 @@ public readonly struct OneWaySurface
 	{
 		height = 0;
 		if (Left.X >= Right.X || !float.IsFinite(x) || x < Left.X || x > Right.X) return false;
-		height = float.Lerp(Left.Y, Right.Y, (x - Left.X) / (Right.X - Left.X));
+		height = HeightAt(x);
 		return true;
 	}
 
@@ -36,14 +36,15 @@ public readonly struct OneWaySurface
 		fraction = 0;
 		if (Left.X >= Right.X || !float.IsFinite(previousFoot.X) || !float.IsFinite(nextFoot.X)
 			|| !float.IsFinite(previousFoot.Y) || !float.IsFinite(nextFoot.Y) || nextFoot.Y >= previousFoot.Y) return false;
-		float slope = (Right.Y - Left.Y) / (Right.X - Left.X);
-		float from = previousFoot.Y - (Left.Y + (previousFoot.X - Left.X) * slope);
-		float to = nextFoot.Y - (Left.Y + (nextFoot.X - Left.X) * slope);
-		if (from < 0 || to > 0 || from <= to) return false;
-		fraction = from / (from - to);
+		float from = previousFoot.Y - HeightAt(previousFoot.X);
+		float to = nextFoot.Y - HeightAt(nextFoot.X);
+		if (from < -0.0001f || to > 0 || from <= to) return false;
+		fraction = Math.Clamp(from / (from - to), 0, 1);
 		float x = float.Lerp(previousFoot.X, nextFoot.X, fraction);
 		if (!TryHeight(x, out float y)) return false;
 		hit = new(x, y);
 		return true;
 	}
+
+	private float HeightAt(float x) => Left.Y + (Right.Y - Left.Y) * ((x - Left.X) / (Right.X - Left.X));
 }
