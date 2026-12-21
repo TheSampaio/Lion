@@ -90,8 +90,11 @@ public abstract class ArcadeGame : Behaviour
 			_restartMode = null;
 			Start(last);
 		}
+		else if (ContinueMode is int resumed) Start(resumed);
 		else RefreshMenu();
 	}
+
+	protected virtual int? ContinueMode => null;
 
 	private void Overlay(Entity entity) => entity.SetParent(_overlay, false);
 	private void Overlay(TextRenderer label)

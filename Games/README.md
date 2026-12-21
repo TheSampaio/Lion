@@ -1,6 +1,6 @@
 # Lion Arcade Collection
 
-Twenty standalone C# games for the first two tiers of the [stress-test catalog](../Docs/Games/stress-test-catalog.md).
+Thirty standalone C# games from the [stress-test catalog](../Docs/Games/stress-test-catalog.md).
 Each folder can be opened in Mane. Choose **Compile**, then **Play**. The projects use the public
 Lion.Engine SDK and the packaged native scene-player bootstrap.
 
@@ -26,6 +26,16 @@ Lion.Engine SDK and the packaged native scene-player bootstrap.
 | [18 Overrun](18-overrun/README.md) | [GDD](18-overrun/GDD.md) | Layer-filtered crowd queries, twin sticks and pooled projectiles |
 | [19 Scanner Patrol](19-scanner-patrol/README.md) | [GDD](19-scanner-patrol/GDD.md) | Looping world, live camera, radar and timed abduction |
 | [20 Fuse Grid](20-fuse-grid/README.md) | [GDD](20-fuse-grid/GDD.md) | Local four-player input, chain reactions and grid destruction |
+| [21 Hole Runner](21-hole-runner/README.md) | [GDD](21-hole-runner/GDD.md) | Timed terrain, altered routes and a persistent level workshop |
+| [22 Rockfall](22-rockfall/README.md) | [GDD](22-rockfall/GDD.md) | Deterministic cave updates, gravity and rolling objects on a large grid |
+| [23 Bubble Twins](23-bubble-twins/README.md) | [GDD](23-bubble-twins/GDD.md) | One hundred standalone scenes, two local inputs and transient bubble platforms |
+| [24 Crypt Delvers](24-crypt-delvers/README.md) | [GDD](24-crypt-delvers/GDD.md) | Four-player shared camera, native casts and crowds of altar spawns |
+| [25 Vector Wing](25-vector-wing/README.md) | [GDD](25-vector-wing/GDD.md) | Repeating parallax, patterned volleys and delayed followers |
+| [26 Grave March](26-grave-march/README.md) | [GDD](26-grave-march/GDD.md) | Committed jump arcs, armor loss, weapon pickups and waystone respawns |
+| [27 Pipe Plumber](27-pipe-plumber/README.md) | [GDD](27-pipe-plumber/GDD.md) | Merged tilemap colliders, swept movement and a scrolling camera |
+| [28 Shrine Quest](28-shrine-quest/README.md) | [GDD](28-shrine-quest/GDD.md) | Branching rooms, relic gates and persistent inventory |
+| [29 Night Hunter](29-night-hunter/README.md) | [GDD](29-night-hunter/GDD.md) | Stair controller, atlas clips, timed chain reach and knockback |
+| [30 Deep Station](30-deep-station/README.md) | [GDD](30-deep-station/GDD.md) | Ability-gated station, visited map, camera transitions and recovery checkpoints |
 
 ## Build and verify
 
@@ -59,6 +69,16 @@ The default destinations are `Build/ArcadeCollection-11-20` for packages, `Build
 for PNG captures, and `Build/Verification/Arcade` for telemetry. Use a fresh `-ExportDirectory` for
 repeat exports, or use `-SkipExport` to rerun the Release gameplay check and screenshot. Optional
 `-CompactRuntime` uses Windows file compression on each packaged .NET runtime.
+
+The third batch uses the same MCP workflow with input scenarios for each game. The level editor and
+save tests use an isolated profile under their verification directory. The default destinations for
+this batch are `Build/ArcadeCollection-21-30` and `Build/ArcadeShowcase-21-30`.
+
+```powershell
+foreach ($game in 21..30) {
+    Scripts/VerifyArcadeTierThree.ps1 -Game $game
+}
+```
 
 ## Lion 0.55.1 benchmark
 
@@ -97,8 +117,27 @@ entities scheduled for removal, so it can peak during a wave transition.
 The second-tier values come from the Release player driven by MCP, including host scheduling and
 observation costs. All ten Shipping packages also passed the independent startup and exit checks.
 
+## Lion 0.58.0 benchmark
+
+| Game | Peak entities | Largest frame interval at peak | Verified Release gameplay |
+| --- | ---: | ---: | --- |
+| Hole Runner | 623 | 36.11 ms | Ingots, digging, timed refill, workshop save and play-testing |
+| Rockfall | 950 | 28.41 ms | Crystal pickup, dirt cutting and repeated tile falls |
+| Bubble Twins | 118 | 28.09 ms | A jump, two traps and pops, and the second scene retaining campaign state |
+| Crypt Delvers | 186 | 50.73 ms | Active spawners, camera movement, a key gate and four independent local casters |
+| Vector Wing | 117 | 88.27 ms | Cell pickup, module equip, weapon fire and independent parallax layers |
+| Grave March | 112 | 33.63 ms | Relic pickup, repeated attacks and a committed jump |
+| Pipe Plumber | 241 | 42.31 ms | Merged native colliders, running, jumping and pressure shield pickup |
+| Shrine Quest | 96 | 41.28 ms | Relic pickup, room transition, save and continue |
+| Night Hunter | 126 | 38.31 ms | Atlas updates, chain strike and crescent release |
+| Deep Station | 112 | 42.47 ms | Leap coil, station chart, bay transfer, save and resume |
+
+These are peak observed callback intervals from the local Release sessions. The 88.27 ms Vector Wing
+sample includes host scheduling and is recorded as measured. The Shipping checks separately verified
+startup and clean exit for every title.
+
 The preparation script regenerates the original geometric artwork, synthesized score and cues, and
 copies the common runtime and engine font into each standalone project. Checked-in assets work without
-regeneration. The source files for the common runtime are `Scripts/Arcade/ArcadeGame.cs` and, for the
-second tier, `Scripts/Arcade/TierTwoGame.cs`. Synchronize them with `Scripts/Arcade/PrepareArcadeGame.ps1`
-for each affected game.
+regeneration. The common runtime lives in `Scripts/Arcade/ArcadeGame.cs`, `TierTwoGame.cs`, and
+`TierThreeGame.cs` in the same directory. Synchronize the project copies with
+`Scripts/Arcade/PrepareArcadeGame.ps1` for each affected game.

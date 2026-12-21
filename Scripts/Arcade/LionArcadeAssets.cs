@@ -13,7 +13,12 @@ public static class LionArcadeAssets
 		{"#14291C", "#B4ED67", "#F69383"}, {"#141D34", "#72E4F8", "#FFD486"}, {"#222941", "#FFCB79", "#9BC5F6"},
 		{"#261B16", "#FFD293", "#93CEE9"}, {"#192D43", "#FBDD89", "#A4E2FD"}, {"#2D201B", "#FBA576", "#94E6B3"},
 		{"#25204A", "#EE8CEB", "#81DDF8"}, {"#142B30", "#B2F786", "#8BB7FC"}, {"#1D1934", "#82F7CA", "#C59EFF"},
-		{"#26304A", "#FFD18A", "#83D9FF"}
+		{"#26304A", "#FFD18A", "#83D9FF"},
+		{"#182834", "#FBD27E", "#65DFC8"}, {"#27213D", "#D7FA9B", "#C694FB"},
+		{"#132F47", "#FDADE7", "#73E5F6"}, {"#231B32", "#FFD384", "#A785F9"},
+		{"#142445", "#FF9A8E", "#7DF8F3"}, {"#2A283C", "#F2CE91", "#B0E3DA"},
+		{"#193C42", "#F9DD8B", "#93F1CD"}, {"#203D36", "#FFE295", "#98E8C8"},
+		{"#20192E", "#FFCBA4", "#AAB4FF"}, {"#111D33", "#81EFE2", "#FFB995"}
 	};
 
 	public static void Generate(string assets, int game)
@@ -34,6 +39,7 @@ public static class LionArcadeAssets
 			g.SmoothingMode = SmoothingMode.AntiAlias;
 			using (var wash = new LinearGradientBrush(new Rectangle(0, 0, 1280, 720), Color.FromArgb(38, accent), Color.FromArgb(4, secondary), 65))
 				g.FillRectangle(wash, 0, 0, 1280, 720);
+			if (game >= 21) DrawLandscape(g, game, ground, accent, secondary);
 			using (var field = new SolidBrush(Color.FromArgb(175, ground))) g.FillRectangle(field, 46, 87, 1188, 546);
 			using (var hairline = new Pen(Color.FromArgb(58, accent), 1))
 			using (var mark = new Pen(Color.FromArgb(145, accent), 2))
@@ -91,6 +97,28 @@ public static class LionArcadeAssets
 			{
 				DrawPiece(g, game, shape);
 				Save(image, art, "Piece" + shape);
+			}
+		if (game == 25) DrawSkyline(art, secondary);
+		if (game == 29) DrawAnimationAtlas(art);
+		if (game == 21)
+			using (var ladder = Tile())
+			using (var g = Canvas(ladder))
+			{
+				g.FillRectangle(Brushes.White, 8, 0, 15, 128);
+				g.FillRectangle(Brushes.White, 105, 0, 15, 128);
+				for (int y = 15; y < 128; y += 36) g.FillRectangle(Brushes.White, 17, y, 94, 9);
+				Save(ladder, art, "Ladder");
+			}
+		if (game == 23)
+			using (var bubble = Tile())
+			using (var g = Canvas(bubble))
+			using (var fill = new SolidBrush(Color.FromArgb(57, 203, 229, 255)))
+			using (var outline = new Pen(Color.White, 5))
+			{
+				g.FillEllipse(fill, 5, 5, 118, 118);
+				g.DrawEllipse(outline, 5, 5, 118, 118);
+				g.DrawArc(outline, 17, 16, 91, 91, 202, 63);
+				Save(bubble, art, "Bubble");
 			}
 		string audio = Path.Combine(assets, "Audio");
 		WriteCue(audio, "Tap", game, 0.11, 0.24, 392, 554);
@@ -201,6 +229,11 @@ public static class LionArcadeAssets
 
 	private static void DrawNewPiece(Graphics g, int game, int shape, Brush light, Brush shade, Brush dark)
 	{
+		if (game >= 21)
+		{
+			DrawWorldPiece(g, game, shape, light, shade, dark);
+			return;
+		}
 		if (game >= 11)
 		{
 			DrawTierPiece(g, game, shape, light, shade, dark);
@@ -377,6 +410,165 @@ public static class LionArcadeAssets
 				g.FillRectangle(dark, 44, 50, 41, 18); break;
 		}
 	}
+
+	private static void DrawLandscape(Graphics g, int game, Color ground, Color accent, Color secondary)
+	{
+		using (var halo = new SolidBrush(Color.FromArgb(36, accent)))
+		using (var skyline = new SolidBrush(Color.FromArgb(125, Color.FromArgb(ground.R / 2, ground.G / 2, ground.B / 2))))
+		using (var detail = new Pen(Color.FromArgb(38, secondary), 2))
+		{
+			int sunX = 134 + (game * 191 % 940);
+			int sunY = 113 + game % 4 * 47;
+			g.FillEllipse(halo, sunX, sunY, 152, 152);
+			var random = new Random(game * 311);
+			for (int x = -40; x < 1360; x += 55)
+			{
+				int y = random.Next(285, 550);
+				if (game == 21 || game == 24 || game == 30) {
+					g.FillRectangle(skyline, x, y, 51, 720 - y);
+					g.DrawRectangle(detail, x + 13, y + 18, 23, 41);
+				} else if (game == 23 || game == 25) {
+					g.FillEllipse(skyline, x, y, 180, 48);
+					g.DrawEllipse(detail, x + 15, y + 5, 130, 26);
+				} else {
+					g.FillPolygon(skyline, Points(x-55,720,x+19,y,x+50,y-49,x+165,720));
+					g.DrawLine(detail, x + 50, y - 49, x + 112, y + 109);
+				}
+			}
+		}
+	}
+
+	private static void DrawSkyline(string folder, Color secondary)
+	{
+		using (var bitmap = new Bitmap(1024, 200))
+		using (var g = Canvas(bitmap))
+		using (var rock = new SolidBrush(Color.FromArgb(112, secondary)))
+		using (var edge = new Pen(Color.FromArgb(148, secondary), 2))
+		{
+			var random = new Random(402);
+			for (int x = 28; x < 970; x += 91)
+			{
+				int y = random.Next(50, 145);
+				Point[] island = Points(x-18,y+19,x+12,y,x+39,y-9,x+71,y+8,x+44,y+32,x+21,y+48);
+				g.FillPolygon(rock, island);
+				g.DrawLines(edge, Points(x-18,y+19,x+20,y+17,x+71,y+8));
+			}
+			Save(bitmap, folder, "Skyline");
+		}
+	}
+
+	private static void DrawAnimationAtlas(string folder)
+	{
+		using (var atlas = new Bitmap(128 * 8, 128))
+		using (var g = Canvas(atlas))
+		using (var light = new SolidBrush(Color.White))
+		using (var shade = new SolidBrush(Color.FromArgb(175,198,216)))
+		using (var dark = new SolidBrush(Color.FromArgb(73,93,110)))
+		{
+			for (int i = 0; i < 8; i++)
+			{
+				var state = g.Save();
+				g.TranslateTransform(i * 128, 0);
+				DrawHero(g, 29, light, shade, dark, i);
+				g.Restore(state);
+			}
+			Save(atlas, folder, "HunterAtlas");
+		}
+	}
+
+	private static void DrawWorldPiece(Graphics g, int game, int shape, Brush light, Brush shade, Brush dark)
+	{
+		if (shape == 1)
+		{
+			DrawHero(g, game, light, shade, dark, 0);
+			return;
+		}
+		if (shape == 2)
+		{
+			if (game == 22)
+			{
+				g.FillPolygon(shade, Points(4,78,15,30,49,5,93,8,120,29,125,77,101,118,40,125));
+				g.FillPolygon(light, Points(17,37,49,12,91,16,108,34,73,82,39,66));
+				g.FillPolygon(dark, Points(17,52,37,69,73,88,106,58,87,104,44,98));
+				return;
+			}
+			g.FillRectangle(shade, 1, 4, 126, 122);
+			g.FillPolygon(light, Points(1,4,126,4,113,26,12,32));
+			g.FillPolygon(dark, Points(0,105,104,95,126,72,126,126,0,126));
+			int seam = 24 + game % 5 * 14;
+			g.FillPolygon(light, Points(seam,37,seam+29,29,seam+19,76,seam+3,87));
+			return;
+		}
+		if (game == 23)
+		{
+			g.FillEllipse(shade, 6, 22, 113, 106);
+			g.FillEllipse(light, 20, 31, 84, 65);
+			g.FillEllipse(dark, 40, 51, 13, 15); g.FillEllipse(dark, 72, 51, 13, 15);
+			g.FillPolygon(dark, Points(27,12,39,5,51,27,34,36));
+			return;
+		}
+		if (game == 25 || game == 30)
+		{
+			g.FillPolygon(shade, Points(4,69,33,42,45,15,89,35,108,32,125,76,95,113,48,103));
+			g.FillPolygon(light, Points(12,68,54,53,91,50,115,76,88,96,53,81));
+			g.FillEllipse(dark, 54, 50, 21, 30);
+			return;
+		}
+		int horns = game % 3 * 7;
+		g.FillPolygon(shade, Points(10,103,19,64,8,25+horns,38,48,63,11,92,49,119,25+horns,109,65,120,103,92,113,63,92,38,113));
+		g.FillEllipse(light, 29, 46, 70, 49);
+		g.FillPolygon(dark, Points(39,62,57,69,40,76)); g.FillPolygon(dark, Points(91,62,72,69,90,76));
+	}
+
+	private static void DrawHero(Graphics g, int game, Brush light, Brush shade, Brush dark, int frame)
+	{
+		if (game == 25)
+		{
+			g.FillPolygon(shade, Points(3,14,42,45,67,45,87,52,125,62,87,72,67,80,42,80,3,112,27,63));
+			g.FillPolygon(light, Points(21,39,55,54,109,63,54,71,21,87,39,63));
+			g.FillEllipse(dark, 51, 55, 32, 16);
+			return;
+		}
+		if (game == 23)
+		{
+			g.FillEllipse(shade, 12, 26, 105, 95);
+			g.FillPolygon(light, Points(16,34,26,2,50,29,77,29,102,3,110,38,102,82,27,82));
+			g.FillEllipse(dark, 35, 47, 15, 21); g.FillEllipse(dark, 76, 47, 15, 21);
+			g.FillEllipse(light, 53, 77, 25, 14);
+			return;
+		}
+		if (game == 22)
+		{
+			g.FillPolygon(shade, Points(9,64,23,42,35,8,83,8,116,50,116,103,83,123,34,119));
+			g.FillPolygon(light, Points(15,64,41,58,96,61,108,86,87,106,29,100));
+			g.FillEllipse(dark, 38, 23, 48, 31); g.FillEllipse(light, 56, 28, 28, 20);
+			return;
+		}
+		int gait = frame % 2 == 1 ? 10 : 0;
+		g.FillRectangle(dark, 33 - gait, 96, 22, 27 - gait);
+		g.FillRectangle(shade, 74 + gait, 96, 21, 29);
+		if (game == 29 || game == 26 || game == 28)
+			g.FillPolygon(shade, Points(31,43,52,38,88,45,110,106,52,96,23,108));
+		else
+			g.FillPolygon(shade, Points(27,88,31,54,95,49,105,79,83,108,48,108));
+		int crown = 7 + (game % 5) * 4;
+		g.FillPolygon(light, Points(35,37,47,crown,83,crown,96,41,84,55,53,56));
+		g.FillRectangle(dark, 55, 35, 31, 11);
+		g.FillPolygon(light, Points(36,67,53,58,97,61,110,76,93,92,50,94));
+		g.FillRectangle(dark, 55, 70, 29, 11);
+		if (game == 29)
+		{
+			g.FillPolygon(dark, Points(25,37,47,33,51,16,81,10,93,35,108,43,20,48));
+			g.FillPolygon(shade, Points(43,33,52,20,81,16,88,34,63,38));
+			g.FillPolygon(shade, Points(30,61,48,52,64,63,53,97,35,103));
+			if (frame >= 5) g.FillPolygon(light, Points(89,65,111,58,124,60+(frame-5)*11,104,73,90,77));
+		}
+		else if (game == 30 || game == 27)
+			g.FillRectangle(light, 89, 68, 38, 14);
+		else if (game == 21)
+			g.FillPolygon(dark, Points(16,47,38,57,48,90,16,93));
+	}
+
 
 	private static void WriteWave(string path, double length, Func<double,double> sample)
 	{
