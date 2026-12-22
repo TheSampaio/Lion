@@ -549,6 +549,18 @@ public sealed class LayerProbe : Behaviour
 		Expect(flow.Build(walkable, 2) && flow.Next(0) == 3 && flow.Next(5) == 2
 			&& flow.Next(2) == 2 && flow.Next(1) == -1, "The shared flow did not route around the blocked cell.");
 		Expect(!flow.Build(walkable, 1) && flow.Next(0) == -1, "A rejected flow goal exposed stale directions.");
+		int releasedChunks = 0;
+		var chunks = new ChunkWindow<object>(coordinate => coordinate.X >= 3 ? throw new IOException("Test load failure") : new(), _ => releasedChunks++);
+		Expect(ChunkCoordinate.FromCell(-1, -17, 16) == new ChunkCoordinate(-1, -2), "Signed chunk division rounded toward zero.");
+		Expect(chunks.Move(new(0, 0), 1) && chunks.Count == 9 && !chunks.Move(new(0, 0), 1), "A stationary window reloaded chunks.");
+		var center = chunks.Find(new(0, 0));
+		Expect(chunks.Move(new(1, 0), 1) && chunks.Count == 9 && chunks.Find(new(0, 0)) == center && releasedChunks == 3,
+			"Shifting the window did not retain the overlap.");
+		try { chunks.Move(new(2, 1), 1); Expect(false, "The chunk load should have failed."); }
+		catch (IOException) { }
+		Expect(chunks.Count == 9 && chunks.Find(new(0, 0)) == center, "A failed chunk load replaced the active window.");
+		chunks.Clear();
+		Expect(chunks.Count == 0 && chunks.Find(new(0, 0)) is null, "Clearing the window left a chunk resident.");
 		tileBoxes[0].Destroy();
 		tileBoxes[1].Destroy();
 

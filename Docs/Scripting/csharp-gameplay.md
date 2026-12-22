@@ -134,6 +134,17 @@ terrain mesh or a pool of sprites and query the same mask for collision.
 interval independently for each column. The caller supplies projection, wall sampling, and depth
 ordering. Equal top and bottom values hide a column without destroying it.
 
+## Streaming world state
+
+`ChunkCoordinate.FromCell` uses floor division, including for negative cells. A `ChunkWindow<T>`
+retains a square neighborhood and gives the game load and release hooks for its contents. Repeated
+positions do not rebuild it. A failed load rolls back new entries, preserving the previous window.
+Keep persistent edits outside the window so revisiting a released chunk can reconstruct them.
+
+`SceneHandoff<T>` queues a scene switch with a managed snapshot. Keep the handoff in the game session,
+then consume it once from the next scene's `OnAwake`. Use values or serializable data in the snapshot
+as the old scene owns the entities and native components that it releases.
+
 Core-only renderer buffers, OS/editor integration
 and native module ownership are intentionally not public gameplay APIs. See [coverage](csharp-parity.md).
 
