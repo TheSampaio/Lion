@@ -5,6 +5,8 @@
 		'Garden Crawler', 'Block Fall', 'Maze Muncher', 'Girder Climb', 'Sky Lancers',
 		'Burrow', 'Pyramid Hopper', 'Overrun', 'Scanner Patrol', 'Fuse Grid',
 		'Hole Runner', 'Rockfall', 'Bubble Twins', 'Crypt Delvers', 'Vector Wing',
-		'Grave March', 'Pipe Plumber', 'Shrine Quest', 'Night Hunter', 'Deep Station'
+		'Grave March', 'Pipe Plumber', 'Shrine Quest', 'Night Hunter', 'Deep Station',
+		'Fireline', 'Pulse Ship', 'Circuit Knight', 'Palace Escape', 'Grid City',
+		'Walkers', 'Velocity Hog', 'Arcade Brawl', 'Corridor', 'Sand Command'
 	)
 }

@@ -18,7 +18,12 @@ public static class LionArcadeAssets
 		{"#132F47", "#FDADE7", "#73E5F6"}, {"#231B32", "#FFD384", "#A785F9"},
 		{"#142445", "#FF9A8E", "#7DF8F3"}, {"#2A283C", "#F2CE91", "#B0E3DA"},
 		{"#193C42", "#F9DD8B", "#93F1CD"}, {"#203D36", "#FFE295", "#98E8C8"},
-		{"#20192E", "#FFCBA4", "#AAB4FF"}, {"#111D33", "#81EFE2", "#FFB995"}
+		{"#20192E", "#FFCBA4", "#AAB4FF"}, {"#111D33", "#81EFE2", "#FFB995"},
+		{"#263530", "#FDE29F", "#9AF4D1"}, {"#211934", "#FFA18F", "#84F7F1"},
+		{"#1C2841", "#B2EAB0", "#F5BDFC"}, {"#2E232D", "#F1D9A1", "#81D9DA"},
+		{"#132B33", "#B6F3A0", "#87C7FE"}, {"#262B3F", "#F5D68E", "#B2BFFF"},
+		{"#183C40", "#FFE49D", "#62F2D6"}, {"#332136", "#F1DD9D", "#8DDCF4"},
+		{"#172934", "#A1F3DC", "#EAA97E"}, {"#332921", "#FADA88", "#82DFD0"}
 	};
 
 	public static void Generate(string assets, int game)
@@ -100,6 +105,8 @@ public static class LionArcadeAssets
 			}
 		if (game == 25) DrawSkyline(art, secondary);
 		if (game == 29) DrawAnimationAtlas(art);
+		if (game == 34) DrawPalaceAtlas(art);
+		if (game == 39) DrawCorridorWall(art);
 		if (game == 21)
 			using (var ladder = Tile())
 			using (var g = Canvas(ladder))
@@ -478,6 +485,11 @@ public static class LionArcadeAssets
 
 	private static void DrawWorldPiece(Graphics g, int game, int shape, Brush light, Brush shade, Brush dark)
 	{
+		if (game >= 31)
+		{
+			DrawPrecisionPiece(g, game, shape, light, shade, dark, 0);
+			return;
+		}
 		if (shape == 1)
 		{
 			DrawHero(g, game, light, shade, dark, 0);
@@ -569,6 +581,122 @@ public static class LionArcadeAssets
 			g.FillPolygon(dark, Points(16,47,38,57,48,90,16,93));
 	}
 
+
+	private static void DrawPalaceAtlas(string folder)
+	{
+		using (var atlas = new Bitmap(128 * 12, 128))
+		using (var g = Canvas(atlas))
+		using (var light = new SolidBrush(Color.White))
+		using (var shade = new SolidBrush(Color.FromArgb(185, 194, 211)))
+		using (var dark = new SolidBrush(Color.FromArgb(69, 78, 97)))
+		{
+			for (int i = 0; i < 12; i++)
+			{
+				var state = g.Save();
+				g.TranslateTransform(i * 128, 0);
+				DrawPrecisionPiece(g, 34, 1, light, shade, dark, i);
+				g.Restore(state);
+			}
+			Save(atlas, folder, "EscapeAtlas");
+		}
+	}
+
+	private static void DrawCorridorWall(string folder)
+	{
+		using (var tile = Tile())
+		using (var g = Canvas(tile))
+		using (var seam = new Pen(Color.FromArgb(93, 116, 135), 4))
+		using (var edge = new Pen(Color.FromArgb(169, 198, 220), 4))
+		{
+			g.Clear(Color.FromArgb(221, 230, 236));
+			g.DrawRectangle(seam, 4, 7, 120, 111);
+			g.DrawRectangle(edge, 12, 15, 103, 93);
+			for (int i = 0; i < 3; i++) g.DrawLine(seam, 29, 51 + i * 13, 99, 51 + i * 13);
+			g.FillEllipse(Brushes.White, 89, 24, 13, 13);
+			Save(tile, folder, "CorridorWall");
+		}
+	}
+
+	private static void DrawPrecisionPiece(Graphics g, int game, int shape, Brush light, Brush shade, Brush dark, int frame)
+	{
+		if (shape == 2)
+		{
+			g.FillPolygon(dark, Points(1,9,120,9,127,32,124,127,0,127));
+			g.FillPolygon(shade, Points(5,9,123,9,117,39,9,45));
+			g.FillPolygon(light, Points(8,11,118,11,104,21,18,27));
+			for (int i = 0; i < 3; i++)
+				g.FillRectangle(shade, 14 + i * 36, 71 - game % 4 * 5, 16, 5 + game % 3 * 5);
+			return;
+		}
+		if (game == 32 || game == 40)
+		{
+			int wing = game == 32 ? 18 : 38;
+			g.FillPolygon(shade, Points(3,wing,52,49,80,37,124,64,80,91,52,79,3,128-wing,24,64));
+			g.FillPolygon(light, Points(20,wing+10,63,53,104,64,63,75,20,118-wing,34,64));
+			g.FillPolygon(dark, Points(59,51,88,58,98,64,88,71,59,76,72,65));
+			if (shape == 3) g.FillRectangle(dark, 16, 54, 32, 20);
+			return;
+		}
+		if (game == 35)
+		{
+			g.FillPolygon(shade, Points(4,44,62,15,123,42,122,97,67,122,4,91));
+			g.FillPolygon(light, Points(12,43,63,22,114,44,65,63));
+			for (int x = 20; x < 91; x += 22)
+				g.FillRectangle(dark, x, 65 + x % 18, 12, 20);
+			return;
+		}
+		if (game == 37 && shape == 1)
+		{
+			g.FillPolygon(shade, Points(4,75,25,46,36,20,54,45,81,41,95,56,123,76,120,103,77,117,22,103));
+			g.FillEllipse(light, 30, 53, 85, 47);
+			g.FillEllipse(dark, 90, 57, 15, 16);
+			g.FillPolygon(light, Points(37,89,47,116,66,116,67,99));
+			g.FillPolygon(light, Points(83,85,91,116,112,119,103,98));
+			return;
+		}
+		if (game == 39 && shape == 1)
+		{
+			g.FillPolygon(dark, Points(20,127,29,91,39,69,43,21,53,5,75,5,85,21,89,69,100,91,109,127));
+			g.FillPolygon(shade, Points(31,119,45,79,51,27,58,16,70,16,77,27,81,79,97,119));
+			g.FillPolygon(light, Points(48,73,54,39,74,39,80,73,73,86,54,86));
+			g.FillRectangle(dark, 56, 54, 17, 12);
+			g.FillPolygon(shade, Points(5,127,14,100,36,98,52,127));
+			g.FillPolygon(shade, Points(76,127,91,98,113,99,124,127));
+			return;
+		}
+		if (shape == 3 && game != 38)
+		{
+			g.FillPolygon(shade, Points(4,68,25,39,32,16,61,26,95,16,105,42,124,68,108,113,80,120,47,115,16,113));
+			g.FillPolygon(light, Points(21,67,39,46,91,39,106,67,86,100,40,97));
+			g.FillRectangle(dark, 38, 61, 54, 15);
+			g.FillRectangle(shade, 47, 64, 9, 7);
+			return;
+		}
+		int gait = frame % 2 == 1 ? 14 : 0;
+		int headY = game == 36 ? 21 : 8;
+		g.FillPolygon(shade, Points(25,63,32,46,84,45,101,78,90,106,41,112));
+		g.FillRectangle(dark, 30-gait, 97, 23, 26-gait);
+		g.FillRectangle(shade, 76+gait, 98, 24, 25);
+		g.FillPolygon(light, Points(31,40,42,headY+9,65,headY,90,headY+4,102,42,85,53,43,55));
+		g.FillPolygon(dark, Points(44,35,93,28,97,41,56,46));
+		g.FillPolygon(light, Points(31,65,51,55,88,57,104,73,91,88,51,93));
+		if (game == 31 || game == 39) g.FillRectangle(shade, 86, 65, 40, 12);
+		if (game == 33) g.FillPolygon(dark, Points(39,66,73,62,83,78,60,94,40,85));
+		if (game == 34)
+		{
+			g.FillPolygon(dark, Points(33,45,50,20,83,9,111,25,87,29,71,51));
+			g.FillPolygon(shade, Points(28,55,49,49,57,92,38,119,15,103));
+			if (frame >= 6) g.FillPolygon(light, Points(83,74,119,45+(frame%4)*10,127,46+(frame%4)*10,89,83));
+		}
+		if (game == 36) g.FillPolygon(dark, Points(8,74,32,66,45,95,16,111));
+		if (game == 38)
+		{
+			if (shape == 1) g.FillPolygon(dark, Points(30,30,56,18,100,23,106,33,62,38,17,54));
+			else g.FillPolygon(dark, Points(25,40,36,17,52,6,94,18,106,41,95,49,45,51));
+			g.FillEllipse(light, 92, 43, 31, 24);
+			g.FillEllipse(shade, 106, 76, 21, 24);
+		}
+	}
 
 	private static void WriteWave(string path, double length, Func<double,double> sample)
 	{

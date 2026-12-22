@@ -1,6 +1,6 @@
 # Lion Arcade Collection
 
-Thirty standalone C# games from the [stress-test catalog](../Docs/Games/stress-test-catalog.md).
+Forty standalone C# games from the [stress-test catalog](../Docs/Games/stress-test-catalog.md).
 Each folder can be opened in Mane. Choose **Compile**, then **Play**. The projects use the public
 Lion.Engine SDK and the packaged native scene-player bootstrap.
 
@@ -36,6 +36,16 @@ Lion.Engine SDK and the packaged native scene-player bootstrap.
 | [28 Shrine Quest](28-shrine-quest/README.md) | [GDD](28-shrine-quest/GDD.md) | Branching rooms, relic gates and persistent inventory |
 | [29 Night Hunter](29-night-hunter/README.md) | [GDD](29-night-hunter/GDD.md) | Stair controller, atlas clips, timed chain reach and knockback |
 | [30 Deep Station](30-deep-station/README.md) | [GDD](30-deep-station/GDD.md) | Ability-gated station, visited map, camera transitions and recovery checkpoints |
+| [31 Fireline](31-fireline/README.md) | [GDD](31-fireline/GDD.md) | Eight-way fire, projectile pools, local co-op and mixed scrolling |
+| [32 Pulse Ship](32-pulse-ship/README.md) | [GDD](32-pulse-ship/GDD.md) | Held-charge timing, detachable pod and native sweeps against moving lobes |
+| [33 Circuit Knight](33-circuit-knight/README.md) | [GDD](33-circuit-knight/GDD.md) | Route selection, keeper tools, ladders and swept hit areas |
+| [34 Palace Escape](34-palace-escape/README.md) | [GDD](34-palace-escape/GDD.md) | Locked atlas states, ledge casts, traps and timed duels |
+| [35 Grid City](35-grid-city/README.md) | [GDD](35-grid-city/GDD.md) | Zoning, electrical reach, budgets, storms and persisted city grids |
+| [36 Walkers](36-walkers/README.md) | [GDD](36-walkers/GDD.md) | Editable pixel terrain, walker jobs and simulation speed-up |
+| [37 Velocity Hog](37-velocity-hog/README.md) | [GDD](37-velocity-hog/GDD.md) | High-speed slope movement, spring launches, loop and look-ahead camera |
+| [38 Arcade Brawl](38-arcade-brawl/README.md) | [GDD](38-arcade-brawl/GDD.md) | Fixed-step input history, move frames, contact trades and rounds |
+| [39 Corridor](39-corridor/README.md) | [GDD](39-corridor/GDD.md) | Textured sprite columns, DDA rays, gated doors and depth-tested sprites |
+| [40 Sand Command](40-sand-command/README.md) | [GDD](40-sand-command/GDD.md) | Group flow fields, harvesters, build orders, box selection and fog |
 
 ## Build and verify
 
@@ -77,6 +87,15 @@ this batch are `Build/ArcadeCollection-21-30` and `Build/ArcadeShowcase-21-30`.
 ```powershell
 foreach ($game in 21..30) {
     Scripts/VerifyArcadeTierThree.ps1 -Game $game
+}
+```
+
+Use the same build-and-play workflow for the fourth batch. Executables are written to
+`Build/ArcadeCollection-31-40` and framebuffer captures to `Build/ArcadeShowcase-31-40` by default.
+
+```powershell
+foreach ($game in 31..40) {
+    Scripts/VerifyArcadeTierFour.ps1 -Game $game
 }
 ```
 
@@ -136,8 +155,26 @@ These are peak observed callback intervals from the local Release sessions. The 
 sample includes host scheduling and is recorded as measured. The Shipping checks separately verified
 startup and clean exit for every title.
 
+## Lion 0.59.0 benchmark
+
+| Game | Peak entities | Largest frame interval at peak | Verified Release gameplay |
+| --- | ---: | ---: | --- |
+| Fireline | 239 | 65.28 ms | Fan module pickup, diagonal fire and a jump |
+| Pulse Ship | 164 | 32.17 ms | Charged firing, detached pod and a hit on a native lobe |
+| Circuit Knight | 199 | 50.29 ms | Selecting the third switchyard first, attacking a keeper and jumping |
+| Palace Escape | 136 | 49.44 ms | Moving, timing a strike, jumping, updating the animation and triggering trap cycles |
+| Grid City | 892 | 38.69 ms | Zoning, power, growth, storm damage, save and continue |
+| Walkers | 298 | 4.61 ms | Pixel carving, bridge building and accelerated walker updates |
+| Velocity Hog | 246 | 45.81 ms | High-speed slope motion, token collection and a spring launch |
+| Arcade Brawl | 64 | 26.60 ms | Round startup, strikes and a quarter-circle input |
+| Corridor | 506 | 37.65 ms | First-person projection, pickup, door traversal and shooting |
+| Sand Command | 895 | 2.63 ms | Harvesting, box selection, formation order, turret, training and explored fog |
+
+These are observed callback intervals from Release player runs on the same Windows workspace, including
+host scheduling and observation costs. All ten standalone Shipping players passed startup and exit checks.
+
 The preparation script regenerates the original geometric artwork, synthesized score and cues, and
 copies the common runtime and engine font into each standalone project. Checked-in assets work without
-regeneration. The common runtime lives in `Scripts/Arcade/ArcadeGame.cs`, `TierTwoGame.cs`, and
-`TierThreeGame.cs` in the same directory. Synchronize the project copies with
+regeneration. The common runtime lives in `Scripts/Arcade/ArcadeGame.cs`, `TierTwoGame.cs`,
+`TierThreeGame.cs`, and `TierFourGame.cs` in the same directory. Synchronize the project copies with
 `Scripts/Arcade/PrepareArcadeGame.ps1` for each affected game.

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][ValidateRange(1,30)][int]$Game)
+param([Parameter(Mandatory)][ValidateRange(1,40)][int]$Game)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $catalog = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Projects.psd1')
@@ -16,6 +16,9 @@ if ($Game -ge 11) {
 }
 if ($Game -ge 21) {
 	Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'TierThreeGame.cs') -Destination (Join-Path $assets 'Scripts/TierThreeGame.cs')
+}
+if ($Game -ge 31) {
+	Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'TierFourGame.cs') -Destination (Join-Path $assets 'Scripts/TierFourGame.cs')
 }
 foreach ($font in 'Arcade.lnfont','Arcade.png') {
 	Copy-Item -LiteralPath (Join-Path $repo "Sandbox/Assets/Fonts/$font") -Destination (Join-Path $assets "Fonts/$font")
