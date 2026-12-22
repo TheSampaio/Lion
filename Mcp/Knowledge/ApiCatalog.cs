@@ -60,12 +60,12 @@ public sealed partial class ApiCatalog
 				if (signature is null)
 					continue;
 				(string summary, string remarks) = docs.GetValueOrDefault(DocumentationId(member));
-				members.Add(new Member(member is ConstructorInfo ? type.Name : member.Name, signature, summary ?? "", remarks ?? ""));
+				members.Add(new Member(member is ConstructorInfo ? WithoutArity(type.Name) : member.Name, signature, summary ?? "", remarks ?? ""));
 			}
 		}
 
 		(string typeSummary, string typeRemarks) = docs.GetValueOrDefault("T:" + TypeId(type));
-		return new TypeEntry(type.Name, type.FullName ?? type.Name, Kind(type), typeSummary ?? "", typeRemarks ?? "", members);
+		return new TypeEntry(WithoutArity(type.Name), type.IsGenericType ? $"{type.Namespace}.{TypeName(type)}" : type.FullName ?? type.Name, Kind(type), typeSummary ?? "", typeRemarks ?? "", members);
 	}
 
 	static int Order(MemberInfo member) => member switch
@@ -112,7 +112,7 @@ public sealed partial class ApiCatalog
 				return $"{Modifiers(@event.AddMethod!, owner)}event {TypeName(@event.EventHandlerType!)} {@event.Name}";
 
 			case ConstructorInfo constructor when Visible(constructor) && !constructor.IsStatic && !(owner.IsValueType && constructor.GetParameters().Length == 0):
-				return $"{owner.Name}({Parameters(constructor.GetParameters())})";
+				return $"{WithoutArity(owner.Name)}({Parameters(constructor.GetParameters())})";
 
 			case MethodInfo method when Visible(method) && !method.IsSpecialName || method is { IsSpecialName: true } && method.Name.StartsWith("op_", StringComparison.Ordinal) && method.IsPublic:
 				MethodInfo m = (MethodInfo)member;
@@ -190,7 +190,7 @@ public sealed partial class ApiCatalog
 		if (type.FullName is { } full && Aliases.TryGetValue(full, out string? alias)) return alias;
 		if (type.IsGenericType)
 		{
-			string name = type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)];
+			string name = WithoutArity(type.Name);
 			return $"{name}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>";
 		}
 		return type.Name;
@@ -224,10 +224,17 @@ public sealed partial class ApiCatalog
 		{
 			Type definition = type.GetGenericTypeDefinition();
 			string name = (definition.FullName ?? definition.Name).Replace('+', '.');
-			name = name[..name.IndexOf('`', StringComparison.Ordinal)];
+			name = WithoutArity(name);
 			return $"{name}{{{string.Join(",", type.GetGenericArguments().Select(ParameterId))}}}";
 		}
 		return TypeId(type);
+	}
+
+	// A type nested in a generic type is generic too, yet its own name carries no `N arity suffix.
+	static string WithoutArity(string name)
+	{
+		int tick = name.IndexOf('`', StringComparison.Ordinal);
+		return tick < 0 ? name : name[..tick];
 	}
 
 	[GeneratedRegex(@"\s+")]

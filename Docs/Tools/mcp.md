@@ -33,6 +33,17 @@ For Codex, add it to `~/.codex/config.toml`:
 [mcp_servers.lion]
 command = "D:/Lion/Build/Bin/Debug/Mcp/lion-mcp.exe"
 args = ["--root", "D:/Games"]
+tool_timeout_sec = 600
+```
+
+Codex stops waiting for a tool after 60 seconds by default, and a first build or export can take longer.
+To try the server without editing the file, pass the same values to one run. TOML literal strings in
+single quotes survive Windows PowerShell's argument passing; the prompt is read from stdin:
+
+```powershell
+Get-Content prompt.txt -Raw | codex exec -C D:/Games `
+  -c "mcp_servers.lion.command='D:/Lion/Build/Bin/Debug/Mcp/lion-mcp.exe'" `
+  -c "mcp_servers.lion.args=['--root','D:/Games']" -c "mcp_servers.lion.tool_timeout_sec=600" -
 ```
 
 ## Tools
@@ -121,3 +132,8 @@ successfully. It runs a game, holds a key for half a second, and checks the move
 state and in the screenshot pixels. It also reads script fields, stops the game, exports for Shipping,
 confirms that the Shipping player never opens the pipe, and confirms that a running player dies with
 the server.
+
+Both clients have used the server end to end. Claude Code answered an API question through `.mcp.json`.
+Codex 0.174 created a project, rewrote its script into a small dodging game, built it on the first
+attempt, played it with held keys while reading positions and a live `Score` field, took a screenshot,
+stopped the session and exported a Shipping build, with no tool errors.

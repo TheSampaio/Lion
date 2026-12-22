@@ -80,6 +80,14 @@ try
 	Check ($api.Text -match 'AddComponent<T>') 'lion_api did not list Entity members.'
 	$component = Invoke-Tool 'lion_api' @{ query = 'BoxCollider2D' }
 	Check ($component.Text -match 'Scene JSON: BoxCollider2D \(requires RigidBody2D\)') 'lion_api did not describe the scene component.'
+	# Broad queries reach every type, including types nested in generic ones.
+	foreach ($query in 'RigidBody2D', 'Velocity', 'e')
+	{
+		$broad = Invoke-Tool 'lion_api' @{ query = $query }
+		Check (-not $broad.IsError) "lion_api failed for '$query': $($broad.Text)"
+	}
+	$generic = Invoke-Tool 'lion_api' @{ query = 'AnimationStates' }
+	Check ($generic.Text -match '^Lion\.Engine\.AnimationStates<\w+>' -and $generic.Text -notmatch '`') "A generic type was not named in C#: $($generic.Text)"
 	$docs = Invoke-Tool 'lion_docs' @{ query = 'export windows player' }
 	Check ($docs.Text -match '## ') 'lion_docs returned no sections.'
 
