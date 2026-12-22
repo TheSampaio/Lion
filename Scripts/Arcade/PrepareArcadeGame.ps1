@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][ValidateRange(1,40)][int]$Game)
+param([Parameter(Mandatory)][ValidateRange(1,50)][int]$Game)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $catalog = Import-PowerShellDataFile (Join-Path $PSScriptRoot 'Projects.psd1')
@@ -20,6 +20,9 @@ if ($Game -ge 21) {
 if ($Game -ge 31) {
 	Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'TierFourGame.cs') -Destination (Join-Path $assets 'Scripts/TierFourGame.cs')
 }
+if ($Game -ge 41) {
+	Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'TierFiveGame.cs') -Destination (Join-Path $assets 'Scripts/TierFiveGame.cs')
+}
 foreach ($font in 'Arcade.lnfont','Arcade.png') {
 	Copy-Item -LiteralPath (Join-Path $repo "Sandbox/Assets/Fonts/$font") -Destination (Join-Path $assets "Fonts/$font")
 }
@@ -29,9 +32,10 @@ function Seed($path, $json) {
 $version = [regex]::Match([IO.File]::ReadAllText((Join-Path $repo 'Engine/Source/Lion/Core/Version.h')), 'kVersion\s*=\s*"([0-9.]+)"').Groups[1].Value
 Seed (Join-Path $project "$name.lnproject") ('{{"name":"{0}","engine":"{1}","scene":"Assets/Scenes/Arcade.lnscene"}}' -f $name,$version)
 Seed (Join-Path $assets 'Scenes/Arcade.lnscene') ('{{"gravity":[0,0],"entities":[{{"name":"Game","components":[{{"type":"LionArcade.{0}"}}]}},{{"name":"Camera","components":[{{"type":"Camera2D"}}]}}]}}' -f $type)
-if ($Game -eq 23) {
+$rooms = switch ($Game) { 23 { 100 } 42 { 24 } 47 { 20 } default { 1 } }
+if ($rooms -gt 1) {
 	$roomScene = [IO.File]::ReadAllText((Join-Path $assets 'Scenes/Arcade.lnscene'))
-	for ($room = 2; $room -le 100; $room++) {
+	for ($room = 2; $room -le $rooms; $room++) {
 		Seed (Join-Path $assets ('Scenes/Room{0:000}.lnscene' -f $room)) $roomScene.TrimEnd()
 	}
 }

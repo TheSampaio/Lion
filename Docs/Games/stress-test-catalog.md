@@ -110,7 +110,8 @@ stresses. "Gap" marks a capability Lion does not have yet and the game will need
 
 ## Engine gaps expected along the way
 
-These are not implemented yet, and the games above are where they will be proven:
+These were the capability targets for the catalog. See the [collection results](../../Games/README.md)
+and the [current C# SDK coverage](../Scripting/csharp-gameplay.md) for the shipped implementations and checks.
 
 - **Tilemaps** with merged colliders, one-way platforms and slopes (13, 14, 27 onward).
 - **Sprite animation**: clips, frame events and a state machine (29, 34, and most later games).

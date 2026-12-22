@@ -23,7 +23,12 @@ public static class LionArcadeAssets
 		{"#1C2841", "#B2EAB0", "#F5BDFC"}, {"#2E232D", "#F1D9A1", "#81D9DA"},
 		{"#132B33", "#B6F3A0", "#87C7FE"}, {"#262B3F", "#F5D68E", "#B2BFFF"},
 		{"#183C40", "#FFE49D", "#62F2D6"}, {"#332136", "#F1DD9D", "#8DDCF4"},
-		{"#172934", "#A1F3DC", "#EAA97E"}, {"#332921", "#FADA88", "#82DFD0"}
+		{"#172934", "#A1F3DC", "#EAA97E"}, {"#332921", "#FADA88", "#82DFD0"},
+		{"#162D27", "#FADD85", "#A5EEAA"}, {"#142239", "#92F1EF", "#FDB77D"},
+		{"#32282F", "#F7BA82", "#98D6F9"}, {"#28213E", "#ECD0FF", "#8EE8D7"},
+		{"#1C3539", "#F2D48C", "#9DECBA"}, {"#2D1B27", "#F6A882", "#B9ABFA"},
+		{"#20182D", "#EFC58B", "#A1ADD8"}, {"#1B2531", "#FFD795", "#7EE5CC"},
+		{"#302426", "#FED188", "#80CEB4"}, {"#19313A", "#F5C985", "#8EE3DA"}
 	};
 
 	public static void Generate(string assets, int game)
@@ -107,6 +112,17 @@ public static class LionArcadeAssets
 		if (game == 29) DrawAnimationAtlas(art);
 		if (game == 34) DrawPalaceAtlas(art);
 		if (game == 39) DrawCorridorWall(art);
+		if (game == 45) DrawCreatureAtlas(art);
+		if (game == 46)
+			using (var diamond = Tile())
+			using (var g = Canvas(diamond))
+			{
+				g.FillPolygon(Brushes.LightSlateGray, Points(0,64,64,0,127,64,64,127));
+				g.FillPolygon(Brushes.White, Points(8,64,64,7,119,64,64,114));
+				g.DrawPolygon(Pens.SlateGray, Points(13,64,64,12,114,64,64,109));
+				Save(diamond, art, "Diamond");
+			}
+		if (game == 47) DrawCastleAtlas(art);
 		if (game == 21)
 			using (var ladder = Tile())
 			using (var g = Canvas(ladder))
@@ -485,6 +501,11 @@ public static class LionArcadeAssets
 
 	private static void DrawWorldPiece(Graphics g, int game, int shape, Brush light, Brush shade, Brush dark)
 	{
+		if (game >= 41)
+		{
+			DrawFrontierPiece(g, game, shape, light, shade, dark);
+			return;
+		}
 		if (game >= 31)
 		{
 			DrawPrecisionPiece(g, game, shape, light, shade, dark, 0);
@@ -695,6 +716,117 @@ public static class LionArcadeAssets
 			else g.FillPolygon(dark, Points(25,40,36,17,52,6,94,18,106,41,95,49,45,51));
 			g.FillEllipse(light, 92, 43, 31, 24);
 			g.FillEllipse(shade, 106, 76, 21, 24);
+		}
+	}
+
+	private static void DrawFrontierPiece(Graphics g, int game, int shape, Brush light, Brush shade, Brush dark)
+	{
+		if (shape == 2)
+		{
+			g.FillPolygon(dark, Points(0,17,22,4,111,4,127,22,127,111,110,126,20,126,0,111));
+			g.FillPolygon(shade, Points(5,20,23,9,112,9,122,22,119,92,100,115,21,113,5,98));
+			g.FillPolygon(light, Points(12,22,28,13,108,13,118,22,97,34,23,39));
+			int seam = 18 + game % 5 * 13;
+			g.FillPolygon(dark, Points(seam,50,seam+32,42,seam+24,61,seam+7,89));
+			g.FillRectangle(light, 82, 78, 19 + game % 4 * 3, 6);
+			return;
+		}
+		if (game == 48)
+		{
+			if (shape == 3)
+			{
+				g.FillPolygon(shade, Points(14,26,111,26,127,52,127,77,111,102,14,102,4,82,4,45));
+				g.FillPolygon(light, Points(15,35,106,35,119,54,119,74,106,92,15,92));
+				g.FillPolygon(dark, Points(64,40,93,44,107,62,93,82,64,88,72,63));
+				g.FillRectangle(shade, 9, 44, 10, 40);
+			}
+			else
+			{
+				g.FillEllipse(shade, 28, 30, 71, 91);
+				g.FillEllipse(light, 37, 5, 53, 54);
+				g.FillRectangle(dark, 39, 73, 51, 14);
+			}
+			return;
+		}
+		if (shape == 3)
+		{
+			int crest = game % 4 * 7;
+			g.FillPolygon(shade, Points(7,98,16,60,19,18+crest,42,43,64,12,86,43,108,18+crest,109,56,121,99,89,122,62,104,37,122));
+			g.FillEllipse(light, 22, 43, 83, 52);
+			g.FillPolygon(dark, Points(32,59,57,66,39,76));
+			g.FillPolygon(dark, Points(96,59,71,66,89,76));
+			if (game == 45 || game == 50) g.FillEllipse(light, 56, 91, 14, 17);
+			return;
+		}
+		g.FillPolygon(shade, Points(22,74,35,48,88,47,103,76,91,109,37,111));
+		g.FillRectangle(dark, 31, 98, 25, 25);
+		g.FillRectangle(shade, 75, 98, 24, 24);
+		int head = 6 + game % 5 * 4;
+		g.FillPolygon(light, Points(23,38,42,head+9,75,head,95,head+9,101,38,89,55,44,56));
+		g.FillPolygon(dark, Points(38,32,80,26,98,37,77,47,42,42));
+		g.FillPolygon(light, Points(32,65,54,54,87,60,99,77,82,94,46,96));
+		if (game == 41 || game == 44 || game == 47)
+		{
+			g.FillPolygon(shade, Points(22,62,46,56,55,109,27,123,14,99));
+			g.FillPolygon(light, Points(84,80,111,39,126,31,115,54,91,90));
+		}
+		else if (game == 42 || game == 50)
+		{
+			g.FillRectangle(dark, 45, 66, 37, 18);
+			g.FillRectangle(light, 91, 66, 34, 12);
+		}
+		else
+		{
+			g.FillPolygon(dark, Points(27,28,53,12,87,12,106,31,99,38,20,38));
+			g.FillEllipse(shade, 84, 63, 36, 28);
+		}
+	}
+
+	private static void DrawCreatureAtlas(string folder)
+	{
+		using (var atlas = new Bitmap(8 * 128, 4 * 128))
+		using (var g = Canvas(atlas))
+		using (var light = new SolidBrush(Color.White))
+		using (var shade = new SolidBrush(Color.FromArgb(173, 192, 215)))
+		using (var dark = new SolidBrush(Color.FromArgb(62, 82, 103)))
+		{
+			for (int i = 0; i < 32; i++)
+			{
+				var state = g.Save();
+				g.TranslateTransform((i % 8) * 128, (3 - i / 8) * 128);
+				int crown = 8 + i % 5 * 7;
+				g.FillEllipse(shade, 13 + i % 3 * 5, 24 + i % 4 * 4, 104 - i % 3 * 9, 91);
+				g.FillPolygon(shade, Points(19,59,6,crown,40,34,63,4+i%5*6,89,34,120,crown,111,63));
+				g.FillEllipse(light, 22+i%5, 43, 84-i%5*2, 49);
+				g.FillEllipse(dark, 39, 57, 13, 13+i%4);
+				g.FillEllipse(dark, 76, 57, 13, 13+i%4);
+				g.FillEllipse(shade, 55, 78, 20, 9);
+				for (int dot=0; dot<i%4; dot++)
+					g.FillEllipse(dark, 33+dot*20, 34-dot%2*5, 8, 6);
+				g.Restore(state);
+			}
+			Save(atlas, folder, "CreatureAtlas");
+		}
+	}
+
+	private static void DrawCastleAtlas(string folder)
+	{
+		using (var atlas = new Bitmap(8 * 128, 128))
+		using (var g = Canvas(atlas))
+		using (var light = new SolidBrush(Color.White))
+		using (var shade = new SolidBrush(Color.FromArgb(182, 178, 209)))
+		using (var dark = new SolidBrush(Color.FromArgb(65, 66, 96)))
+		{
+			for (int i = 0; i < 8; i++)
+			{
+				var state = g.Save();
+				g.TranslateTransform(i * 128, (i % 3) * 2);
+				if (i >= 5) { g.TranslateTransform(62, 56); g.RotateTransform((i - 5) * 12); g.TranslateTransform(-62, -56); }
+				DrawFrontierPiece(g, 47, 1, light, shade, dark);
+				if (i >= 6) g.FillPolygon(light, Points(87,62,124,50,126,63,88,75));
+				g.Restore(state);
+			}
+			Save(atlas, folder, "CastleAtlas");
 		}
 	}
 

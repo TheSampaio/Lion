@@ -1,6 +1,6 @@
 # Lion Arcade Collection
 
-Forty standalone C# games from the [stress-test catalog](../Docs/Games/stress-test-catalog.md).
+Fifty standalone C# games from the [stress-test catalog](../Docs/Games/stress-test-catalog.md).
 Each folder can be opened in Mane. Choose **Compile**, then **Play**. The projects use the public
 Lion.Engine SDK and the packaged native scene-player bootstrap.
 
@@ -46,6 +46,16 @@ Lion.Engine SDK and the packaged native scene-player bootstrap.
 | [38 Arcade Brawl](38-arcade-brawl/README.md) | [GDD](38-arcade-brawl/GDD.md) | Fixed-step input history, move frames, contact trades and rounds |
 | [39 Corridor](39-corridor/README.md) | [GDD](39-corridor/GDD.md) | Textured sprite columns, DDA rays, gated doors and depth-tested sprites |
 | [40 Sand Command](40-sand-command/README.md) | [GDD](40-sand-command/GDD.md) | Group flow fields, harvesters, build orders, box selection and fog |
+| [41 Ring Quest](41-ring-quest/README.md) | [GDD](41-ring-quest/GDD.md) | Three-member party AI, stamina, radial commands and dialogue |
+| [42 Abyss Station](42-abyss-station/README.md) | [GDD](42-abyss-station/GDD.md) | Twenty-four streamed scenes, ability gates, chart and checkpoint |
+| [43 Trench Wars](43-trench-wars/README.md) | [GDD](43-trench-wars/GDD.md) | Turn rotation, wind, pixel destruction and knockback |
+| [44 Timefall](44-timefall/README.md) | [GDD](44-timefall/GDD.md) | In-place battles, party turns, linked moves and branching dialogue |
+| [45 Pocket Tamers](45-pocket-tamers/README.md) | [GDD](45-pocket-tamers/GDD.md) | Species catalog, indexed atlas, tame loop, guide save and exchange cards |
+| [46 Ember Depths](46-ember-depths/README.md) | [GDD](46-ember-depths/GDD.md) | Isometric ordering, generated rooms, loot data and equipment |
+| [47 Night Castle](47-night-castle/README.md) | [GDD](47-night-castle/GDD.md) | Twenty linked scenes, animated weapon reach, XP, gear and save |
+| [48 Gridlock](48-gridlock/README.md) | [GDD](48-gridlock/GDD.md) | Streamed districts, cart handling, crowds and traffic response |
+| [49 Cave Diver](49-cave-diver/README.md) | [GDD](49-cave-diver/GDD.md) | Seeded cave layout, native item physics, shop and expedition ledger |
+| [50 Dig World](50-dig-world/README.md) | [GDD](50-dig-world/GDD.md) | Bounded tile streaming, sparse terrain edits, lighting and crafting |
 
 ## Build and verify
 
@@ -96,6 +106,16 @@ Use the same build-and-play workflow for the fourth batch. Executables are writt
 ```powershell
 foreach ($game in 31..40) {
     Scripts/VerifyArcadeTierFour.ps1 -Game $game
+}
+```
+
+The final batch extends the workflow with native scene transfers, streamed chunks, and save/resume
+checks. It writes Windows packages to `Build/ArcadeCollection-41-50` and PNGs to
+`Build/ArcadeShowcase-41-50` by default.
+
+```powershell
+foreach ($game in 41..50) {
+    Scripts/VerifyArcadeTierFive.ps1 -Game $game
 }
 ```
 
@@ -173,8 +193,27 @@ startup and clean exit for every title.
 These are observed callback intervals from Release player runs on the same Windows workspace, including
 host scheduling and observation costs. All ten standalone Shipping players passed startup and exit checks.
 
+## Lion 0.60.0 benchmark
+
+| Game | Peak entities | Largest frame interval at peak | Verified Release gameplay |
+| --- | ---: | ---: | --- |
+| Ring Quest | 142 | 55.62 ms | Garden dialogue, stamina combat, seed pickup and a party command through the radial menu |
+| Abyss Station | 149 | 33.44 ms | Native room transition, retained systems, map and save restore |
+| Trench Wars | 165 | 8.21 ms | Charged shot, terrain erosion and turn advance |
+| Timefall | 82 | 44.16 ms | Dialogue choice, on-field battle, linked triad and return to exploration |
+| Pocket Tamers | 106 | 53.45 ms | Battle, taming, card exchange and restoration of an imported species |
+| Ember Depths | 541 | 67.49 ms | Procedural vault entry, loot pickup, equipment and melee |
+| Night Castle | 142 | 6.13 ms | Native room streaming, relic, equipment, map and checkpoint restore |
+| Gridlock | 674 | 0.23 ms | Driving, delivery, traffic response and eviction of distant districts |
+| Cave Diver | 219 | 62.93 ms | Procedural cave, shop, physical pickup and throwing, treasure and jumps |
+| Dig World | 416 | 30.91 ms | Mining, recipes, torch placement, chunk eviction and edit restoration |
+
+Frame intervals come from the local Release player, including host scheduling and observation costs.
+The Dig World session sampled a peak process working set of 117.7 MiB while streaming and editing terrain.
+The standalone Shipping check launched each authored startup scene and verified a clean exit.
+
 The preparation script regenerates the original geometric artwork, synthesized score and cues, and
 copies the common runtime and engine font into each standalone project. Checked-in assets work without
 regeneration. The common runtime lives in `Scripts/Arcade/ArcadeGame.cs`, `TierTwoGame.cs`,
-`TierThreeGame.cs`, and `TierFourGame.cs` in the same directory. Synchronize the project copies with
+`TierThreeGame.cs`, `TierFourGame.cs`, and `TierFiveGame.cs` in the same directory. Synchronize the project copies with
 `Scripts/Arcade/PrepareArcadeGame.ps1` for each affected game.
