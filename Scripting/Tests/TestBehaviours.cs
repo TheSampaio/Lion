@@ -534,6 +534,21 @@ public sealed class LayerProbe : Behaviour
 		var once = new SpriteAnimationClip(2, 2, 1, 3, 0.125f, new(28), false);
 		Expect(looping.Region(1) == (new Vector2(0, 0.5f), new Vector2(0.5f, 1))
 			&& looping.FrameAt(0.5) == 1 && once.FrameAt(6) == 2, "Sprite atlas indexing or playback bounds failed.");
+		var states = new AnimationStates<DayOfWeek>(DayOfWeek.Monday, new Dictionary<DayOfWeek, AnimationStates<DayOfWeek>.State>
+		{
+			[DayOfWeek.Monday] = new(looping), [DayOfWeek.Tuesday] = new(once, 0.25f)
+		});
+		Expect(states.Select(DayOfWeek.Tuesday) && !states.Select(DayOfWeek.Monday), "An animation action was interrupted early.");
+		states.Advance(0.25f);
+		Expect(states.Select(DayOfWeek.Monday) && states.Elapsed == 0 && states.Clip == looping, "Animation state did not unlock and reset.");
+		var mask = new PixelMask(5, 4);
+		Expect(mask.Fill(-2, 0, 6, 2, true) == 8 && mask.Disk(2, 1, 1, false) == 4
+			&& mask.IsSolid(3, 0) && !mask.IsSolid(2, 0) && !mask.IsSolid(-1, 0), "Clipped pixel edits did not preserve the terrain boundary.");
+		var flow = new GridFlowField(3, 2);
+		walkable[4] = true;
+		Expect(flow.Build(walkable, 2) && flow.Next(0) == 3 && flow.Next(5) == 2
+			&& flow.Next(2) == 2 && flow.Next(1) == -1, "The shared flow did not route around the blocked cell.");
+		Expect(!flow.Build(walkable, 1) && flow.Next(0) == -1, "A rejected flow goal exposed stale directions.");
 		tileBoxes[0].Destroy();
 		tileBoxes[1].Destroy();
 

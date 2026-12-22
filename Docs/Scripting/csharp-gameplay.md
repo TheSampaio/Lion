@@ -121,6 +121,19 @@ its `SpriteAnimationClip`. Clips describe contiguous uniform frames ordered from
 They may loop or hold their last frame. Replaying the current clip preserves progress unless an
 explicit restart is passed. A game's controller selects clips and owns its gameplay timing.
 
+`AnimationStates<TState>` tracks a named clip, its elapsed time, and a minimum time before ordinary
+requests may switch away. Call `Advance` at the simulation rate, use `Select` to handle intents, then
+play the selected `Clip` using `SpriteAnimator`. Explicit interrupts can override minimum times.
+
+`GridFlowField` computes shortest-path directions toward a shared goal with one breadth-first pass.
+Rebuild when the walkable mask or goal changes, then call `Next` independently for each agent.
+`PixelMask` provides clipped rectangular and disk occupancy edits. Read its rows when updating a
+terrain mesh or a pool of sprites and query the same mask for collision.
+
+`SpriteColumns` reuses one sprite per vertical span. Set the span bounds, tint, and horizontal texture
+interval independently for each column. The caller supplies projection, wall sampling, and depth
+ordering. Equal top and bottom values hide a column without destroying it.
+
 Core-only renderer buffers, OS/editor integration
 and native module ownership are intentionally not public gameplay APIs. See [coverage](csharp-parity.md).
 
