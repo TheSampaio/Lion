@@ -86,6 +86,12 @@ namespace Lion
             entity->Destroy();
         }
 
+        // Nobody survives a clear to be told a contact ended.
+        mPhysicsWorld->DiscardReleased();
+
+        for (auto& entity : mEntities)
+            CSharpRuntime::InvalidateEntity(*entity);
+
         mEntities.clear();
         mPendingRemoval.clear();
         CSharpRuntime::InvalidateScene(*this);
@@ -155,18 +161,37 @@ namespace Lion
 
     void Scene::FlushPendingRemoval()
     {
-        for (auto& entity : mPendingRemoval)
+        // A departing entity stays listed until the survivors of its contacts and trigger overlaps have been
+        // told, so their callbacks can still name it. Those callbacks may remove more entities: another pass
+        // takes them.
+        do
         {
-            const auto it = std::find(mEntities.begin(), mEntities.end(), entity);
+            std::vector<Reference<Entity>> departing;
+            departing.swap(mPendingRemoval);
 
-            if (it != mEntities.end())
+            for (auto& entity : departing)
             {
-                mEntities.erase(it);
+                if (entity->mDestroying || std::find(mEntities.begin(), mEntities.end(), entity) == mEntities.end())
+                {
+                    entity = nullptr;
+                    continue;
+                }
+
                 entity->DetachFromHierarchy();
                 entity->Destroy();
             }
-        }
 
-        mPendingRemoval.clear();
+            mPhysicsWorld->DispatchReleased();
+
+            for (const auto& entity : departing)
+            {
+                if (!entity)
+                    continue;
+
+                mEntities.remove(entity);
+                CSharpRuntime::InvalidateEntity(*entity);
+            }
+        }
+        while (!mPendingRemoval.empty());
     }
 }

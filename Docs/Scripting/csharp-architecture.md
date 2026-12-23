@@ -63,8 +63,8 @@ without a managed runtime. Native hosting declarations are private, limited to t
 x64 ABI, and must be checked against the SDK headers when extending the host.
 
 The permanent SDK bootstrap returns unmanaged function pointers and accepts a size/version-tagged
-native function table. Both sides validate the entire v4 table before binding (240-byte native table,
-96-byte managed table on Windows x64). Calls use fixed-width
+native function table. Both sides validate the entire v9 table before binding (240-byte native table,
+104-byte managed table on Windows x64). Calls use fixed-width
 values, UTF-8 at setup/error boundaries, status codes, and plain sequential structs. No STL, GLM,
 JSON, object references, exceptions, or allocator ownership cross this boundary.
 
@@ -123,8 +123,9 @@ runtime tokens. Destroy callbacks run before owner invalidation so cleanup can s
 UpdateBegin -> Update -> UpdateEnd occurs before native physics, followed by deferred removals.
 Disabled entities/ancestors and disabled components suppress updates through the existing native
 dispatch. Hidden entities still update. UpdatesWhenPaused opts managed controllers into paused updates.
-Native contact-begin calls OnCollision; native rendering calls OnRender. No OnFixedUpdate,
-OnStart or trigger-end event is invented. Scene delta time is
+Native contact-begin/end call OnCollision/OnCollisionEnd on both owners; trigger colliders call
+OnTriggerEnter/OnTriggerExit on the trigger owner only. Native rendering calls OnRender. No
+OnFixedUpdate or OnStart event is invented. Scene delta time is
 passed explicitly to managed callbacks; Time.DeltaTime is callback-scoped.
 
 All runtime and gameplay operations are main-thread-only. Native callbacks reject another thread
@@ -140,9 +141,30 @@ context unload. Mane compiles to the original project output but loads a unique 
 so a loaded assembly does not prevent recompilation. A successful Compile clears the old scene,
 instances, registry entries and metadata before loading the new catalog and reconstructing the scene.
 Compiler failures keep the live build; invalid new metadata restores the previous private catalog
-for the same project when available. This is an explicit scene-reconstructing reload, not in-place
-hot reload. Verified collection and state-preserving gameplay hot reload are future work: an
-AssemblyLoadContext is not a sandbox, and its Unload call alone does not prove collection.
+for the same project when available. Outside Play this is an explicit scene-reconstructing reload.
+
+During Play, a project reloads in place. Native game-module components are saved with their reflected
+fields and entity links, destroyed, and recreated from the rebuilt module at their place, then woken;
+their unreflected and static state starts over. The C# build is swapped by CSharpRuntime::ReloadAssembly,
+which discovers the new
+build in a fresh context first, constructs every replacement, and only then retires the old one, so a
+failed build or throwing constructor leaves the game running unchanged. Native scenes, entities,
+components and physics are untouched and OnAwake does not run again. Each instance keeps the fields
+it can carry, matched by declaring type and name. Primitives, strings and Lion.Engine values such as
+Entity are copied; enums map by name; references to other reloaded Behaviours are remapped to their
+replacements. Game-defined classes and structs are rebuilt as the new build's type of the same name
+(through a parameterless constructor when there is one, then field by field), arrays and the standard
+generic collections are rebuilt around carried elements, and delegates are rebound to the same-named
+method on the carried target, so nothing carried roots the retired context. Each retired object maps to
+one new object, preserving shared references and cycles. Mutable static fields of game types are carried
+the same way after the new type's own initializer has run; readonly statics and compiler caches start
+over. Anything that cannot be carried (a removed or renamed field, a changed type, a throwing
+constructor) starts from its initial value with a warning naming it. The native adapters are
+rebound to the new instances and refresh their field schema. Unload alone does not prove collection, so the SDK keeps a weak reference to every
+unloaded game context and the integration runner, in a later session, forces bounded collections and
+requires all of them to be reclaimed. That proves the SDK and host retain no game types; a game can
+still root itself from outside, for example through a static event on a process-wide .NET type or a
+thread it left running. An AssemblyLoadContext is not a sandbox.
 
 Discovery caches constructors and overridden-callback masks. Native adapters skip unimplemented
 callbacks before crossing into managed code. Entity attachment creates one cached Transform wrapper;
@@ -153,9 +175,18 @@ property access and update dispatch allocate no wrappers. Input names are intern
 Use the full script type name in the registry; never persist a native address, DLL type index, language
 tag, or machine path. `[Editable]` opts mutable instance fields into cached metadata. Float, int, bool,
 string and Vector2 map to the existing abstract Reflector/Serializer. Vector2 uses `.x`/`.y` archive
-keys and the shared two-axis Inspector control. Private/inherited fields are supported; readonly,
+keys and the shared two-axis Inspector control. Non-flags enums use Reflector::FieldChoice: the archive
+stores the option name, the Inspector draws the shared compact combo, and the adapter rejects a name
+the enum lacks rather than passing it to managed code. Private/inherited fields are supported; readonly,
 static, hidden duplicate names and unsupported types fail discovery with a field-specific diagnostic.
-Properties, enums, references, lists and additional attributes are not implemented. Renaming fields
+Entity, Behaviour and native component fields are links (Reflector::FieldEntity): the Inspector offers the
+scene's entities that carry the required component and accepts a drop from the Hierarchy, the archive
+stores the target's index among the entities saved together, and loaders resolve every link once all
+entities exist and before any wakes. A link is a weak reference; a destroyed target reads as null. Arrays
+and List<T> of any supported type except another list use Reflector::BeginList: `Name.count` plus one
+`Name[index]` key per element. Properties, flags enums and additional attributes are not implemented, and
+a link to an entity outside what is saved together (another scene, inside an Assembly instance, or an
+entity copied to the clipboard) is not saved. Renaming fields
 changes their saved keys; incompatible saved types report an error and restore the script's defaults.
 Null strings round-trip as empty strings. Reflection is acceptable at load, not in update loops.
 
@@ -212,4 +243,6 @@ queries and execution of exported scripts with app-local framework-path assertio
 is under `Scripting/Tests/EditorProject`; run `Scripts/VerifyCSharpEditor.ps1` to create a Build-local copy.
 The fourth increment verifies dynamic native traits and managed behaviours, deferred removal,
 initializer rollback, hierarchy/world transforms, physical contacts/raycast, widget state and render
-callbacks. Proven assembly collection and the explicit coverage gaps remain subsequent work.
+callbacks. Later increments verify contact-end/trigger events, forces, overlap queries, runtime input
+rebinding (including a live key capture in the exported player), enum fields and reclamation of
+every unloaded game context.

@@ -9,8 +9,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
+#include <bitset>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 
 namespace Lion
 {
@@ -49,6 +52,67 @@ namespace Lion
 			if (name == "gamepad_button") return InputDevice::GamepadButton;
 			if (name == "gamepad_axis")   return InputDevice::GamepadAxis;
 			return InputDevice::Keyboard;
+		}
+
+		// Everything a rebinding capture can report, read only while a capture is armed.
+		struct CaptureSnapshot
+		{
+			std::bitset<GLFW_KEY_LAST + 1> keys;
+			std::bitset<GLFW_MOUSE_BUTTON_LAST + 1> mouse;
+			std::array<std::bitset<GLFW_GAMEPAD_BUTTON_LAST + 1>, GLFW_JOYSTICK_LAST + 1> buttons;
+			std::array<std::array<int8, GLFW_GAMEPAD_AXIS_LAST + 1>, GLFW_JOYSTICK_LAST + 1> axes{};  // -1, 0 or +1
+		};
+
+		CaptureSnapshot sCaptureSnapshot;
+		bool sCaptureArmed = false;
+		bool sCaptureHasSnapshot = false;
+		std::optional<InputBinding> sPressedBinding;
+
+		CaptureSnapshot ReadCaptureSnapshot()
+		{
+			constexpr float32 kHalfTravel = 0.5f;
+			CaptureSnapshot snapshot;
+			for (int32 key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key)
+				snapshot.keys[key] = Window::IsKeyPressed(key);
+			for (int32 button = 0; button <= GLFW_MOUSE_BUTTON_LAST; ++button)
+				snapshot.mouse[button] = Window::IsMouseButtonPressed(button);
+			for (int32 gamepad = 0; gamepad <= GLFW_JOYSTICK_LAST; ++gamepad)
+			{
+				if (!Window::IsGamepadConnected(gamepad))
+					continue;
+				for (int32 button = 0; button <= GLFW_GAMEPAD_BUTTON_LAST; ++button)
+					snapshot.buttons[gamepad][button] = Window::IsGamepadButtonPressed(gamepad, button);
+				for (int32 axis = 0; axis <= GLFW_GAMEPAD_AXIS_LAST; ++axis)
+				{
+					float32 value = Window::GetGamepadAxis(gamepad, axis);
+					// Triggers rest at -1; measure their travel from there, like action evaluation does.
+					if (axis == GLFW_GAMEPAD_AXIS_LEFT_TRIGGER || axis == GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER)
+						value = (value + 1.0f) * 0.5f;
+					snapshot.axes[gamepad][axis] = value > kHalfTravel ? 1 : value < -kHalfTravel ? -1 : 0;
+				}
+			}
+			return snapshot;
+		}
+
+		std::optional<InputBinding> FirstNewPress(const CaptureSnapshot& previous, const CaptureSnapshot& current)
+		{
+			for (int32 key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key)
+				if (current.keys[key] && !previous.keys[key]) return InputBinding{ InputDevice::Keyboard, key };
+			for (int32 button = 0; button <= GLFW_MOUSE_BUTTON_LAST; ++button)
+				if (current.mouse[button] && !previous.mouse[button]) return InputBinding{ InputDevice::MouseButton, button };
+			for (int32 gamepad = 0; gamepad <= GLFW_JOYSTICK_LAST; ++gamepad)
+			{
+				for (int32 button = 0; button <= GLFW_GAMEPAD_BUTTON_LAST; ++button)
+					if (current.buttons[gamepad][button] && !previous.buttons[gamepad][button])
+						return InputBinding{ InputDevice::GamepadButton, button };
+				for (int32 axis = 0; axis <= GLFW_GAMEPAD_AXIS_LAST; ++axis)
+				{
+					const int8 direction = current.axes[gamepad][axis];
+					if (direction != 0 && direction != previous.axes[gamepad][axis])
+						return InputBinding{ InputDevice::GamepadAxis, axis, static_cast<float32>(direction) };
+				}
+			}
+			return std::nullopt;
 		}
 	}
 
@@ -146,6 +210,18 @@ namespace Lion
 		return Vector2(
 			(x - 0.5f) * static_cast<float32>(Window::kDefaultViewportWidth),
 			(0.5f - y) * static_cast<float32>(Window::kDefaultViewportHeight));
+	}
+
+	Vector2 Input::GetWindowPointer(const Vector2& pointer)
+	{
+		const Size windowSize = Window::GetSize();
+		const float32 viewportWidth = sPointerViewportSize.width > 0.0f
+			? sPointerViewportSize.width : windowSize.width;
+		const float32 viewportHeight = sPointerViewportSize.height > 0.0f
+			? sPointerViewportSize.height : windowSize.height;
+		const float32 x = pointer.x / static_cast<float32>(Window::kDefaultViewportWidth) + 0.5f;
+		const float32 y = 0.5f - pointer.y / static_cast<float32>(Window::kDefaultViewportHeight);
+		return Vector2(sPointerViewportPosition.x + x * viewportWidth, sPointerViewportPosition.y + y * viewportHeight);
 	}
 
 	void Input::SetPointerViewport(const Vector2& position, const Size& size)
@@ -286,6 +362,28 @@ namespace Lion
 
 		for (const InputAction& action : sActions)
 			sActionStrengths[action.name] = EvaluateAction(action);
+
+		// The capture scans every device, so it runs only while a game is polling for it. Its first armed
+		// frame records a baseline; inputs held then report nothing until released and pressed again.
+		sPressedBinding.reset();
+		if (sCaptureArmed)
+		{
+			CaptureSnapshot current = ReadCaptureSnapshot();
+			if (sCaptureHasSnapshot)
+				sPressedBinding = FirstNewPress(sCaptureSnapshot, current);
+			sCaptureSnapshot = current;
+		}
+		sCaptureHasSnapshot = sCaptureArmed;
+		sCaptureArmed = false;
+	}
+
+	bool Input::GetPressedBinding(InputBinding& binding)
+	{
+		sCaptureArmed = true;
+		if (!sPressedBinding)
+			return false;
+		binding = *sPressedBinding;
+		return true;
 	}
 
 	void Input::OnEvent(Event& event)
@@ -345,6 +443,16 @@ namespace Lion
 		sPreviousActionStrengths.clear();
 	}
 
+	void Input::SetAction(const InputAction& action)
+	{
+		const auto found = std::find_if(sActions.begin(), sActions.end(),
+			[&](const InputAction& candidate) { return candidate.name == action.name; });
+		if (found != sActions.end())
+			*found = action;
+		else
+			sActions.push_back(action);
+	}
+
 	bool Input::LoadActionMap(const std::string& path)
 	{
 		std::ifstream file(path);
@@ -355,9 +463,19 @@ namespace Lion
 		std::stringstream buffer;
 		buffer << file.rdbuf();
 
+		std::vector<InputAction> actions;
+		if (!ParseActionMap(Vault::Unseal(buffer.str()), actions))
+			return false;
+
+		SetActionMap(actions);
+		return true;
+	}
+
+	bool Input::ParseActionMap(const std::string& text, std::vector<InputAction>& result)
+	{
 		try
 		{
-			const nlohmann::json root = nlohmann::json::parse(Vault::Unseal(buffer.str()));
+			const nlohmann::json root = nlohmann::json::parse(text);
 			std::vector<InputAction> actions;
 
 			for (const auto& value : root.value("actions", nlohmann::json::array()))
@@ -380,7 +498,7 @@ namespace Lion
 				actions.push_back(std::move(action));
 			}
 
-			SetActionMap(actions);
+			result = std::move(actions);
 			return true;
 		}
 		catch (const std::exception&)
@@ -390,6 +508,22 @@ namespace Lion
 	}
 
 	bool Input::SaveActionMap(const std::string& path, const std::vector<InputAction>& actions)
+	{
+		std::error_code error;
+		const std::filesystem::path filePath(path);
+		std::filesystem::create_directories(filePath.parent_path(), error);
+		std::ofstream file(filePath, std::ios::trunc);
+
+		if (!file.is_open())
+			return false;
+
+		// Input maps are authored engine assets just like scenes: save them wearing the same Vault seal.
+		// Loading accepts both sealed and plaintext content, so older projects migrate on their next save.
+		file << Vault::Seal(SerializeActionMap(actions));
+		return file.good();
+	}
+
+	std::string Input::SerializeActionMap(const std::vector<InputAction>& actions)
 	{
 		nlohmann::json root;
 		root["actions"] = nlohmann::json::array();
@@ -412,17 +546,6 @@ namespace Lion
 			root["actions"].push_back(std::move(value));
 		}
 
-		std::error_code error;
-		const std::filesystem::path filePath(path);
-		std::filesystem::create_directories(filePath.parent_path(), error);
-		std::ofstream file(filePath, std::ios::trunc);
-
-		if (!file.is_open())
-			return false;
-
-		// Input maps are authored engine assets just like scenes: save them wearing the same Vault seal.
-		// Loading accepts both sealed and plaintext content, so older projects migrate on their next save.
-		file << Vault::Seal(root.dump(2));
-		return file.good();
+		return root.dump(2);
 	}
 }

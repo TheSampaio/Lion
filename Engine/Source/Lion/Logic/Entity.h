@@ -163,6 +163,7 @@ namespace Lion
 		bool mIsFolder = false;
 		bool mEnabled = true;
 		bool mVisible = true;
+		bool mDestroying = false;  // Set once its components are destroyed, while the scene still lists it.
 		std::string mName = "Entity";
 		std::string mAssemblyPath;
 		Transform mAssemblySourceTransform;
@@ -195,5 +196,9 @@ namespace Lion
 		void UpdateEnd(bool paused = false);
 		void Render();
 		void Collide(Entity& other);
+		void EndCollision(Entity& other);
+		void EnterTrigger(Entity& other);
+		void ExitTrigger(Entity& other);
+		void DispatchContact(Entity& other, void (Component::*callback)(Entity&));
 	};
 }

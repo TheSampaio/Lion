@@ -33,6 +33,11 @@ namespace Lion
 		sRendererAPI->Clear();
 	}
 
+	void RenderCommand::ReadFrame(uint32 width, uint32 height, std::vector<uint8>& pixels)
+	{
+		sRendererAPI->ReadFrame(width, height, pixels);
+	}
+
 	void RenderCommand::SetWireframe(bool enabled)
 	{
 		sRendererAPI->SetWireframe(enabled);

@@ -3,6 +3,8 @@ using Lion.Engine;
 
 namespace Game;
 
+public enum ProbeMotion { Sine, Still }
+
 public sealed class EditorProbe : Behaviour
 {
 	[Editable] public float Speed = 120;
@@ -10,7 +12,10 @@ public sealed class EditorProbe : Behaviour
 	[Editable] public bool Moving = true;
 	[Editable] public string Caption = "C# authoring";
 	[Editable] public Vector2 Direction = Vector2.UnitX;
+	[Editable] public ProbeMotion Motion = ProbeMotion.Sine;
 	private float _elapsed;
+	private InputAction _rebound;
+	private bool _listening = true;
 
 	public override void OnAwake()
 	{
@@ -21,7 +26,13 @@ public sealed class EditorProbe : Behaviour
 	public override void OnUpdate(float deltaTime)
 	{
 		_elapsed += deltaTime;
-		if (Moving)
+		string? rebindReport = Environment.GetEnvironmentVariable("LION_SCRIPT_REBIND_REPORT");
+		if (rebindReport != null)
+		{
+			VerifyRebinding(rebindReport);
+			return;
+		}
+		if (Moving && Motion == ProbeMotion.Sine)
 		{
 			Transform.Position = Direction * (MathF.Sin(_elapsed) * Speed);
 		}
@@ -40,6 +51,24 @@ public sealed class EditorProbe : Behaviour
 			}));
 			Application.RequestQuit();
 		}
+	}
+
+	// The verifier posts one key to capture, then holds it again to prove the rebound action responds.
+	private void VerifyRebinding(string report)
+	{
+		if (_listening)
+		{
+			if (!Input.TryGetPressedBinding(out var binding)) return;
+			_rebound = Input.Action("Probe Rebound");
+			_rebound.SetBindings([binding]);
+			_listening = false;
+			Log.Info($"[EditorProbe] Captured {binding}");
+			return;
+		}
+		if (_rebound.Strength <= 0) return;
+		var captured = _rebound.GetBinding(0);
+		File.WriteAllText(report, System.Text.Json.JsonSerializer.Serialize(new { Device = captured.Device.ToString(), captured.Code }));
+		Application.RequestQuit();
 	}
 
 	public override void OnDestroy() => Log.Info("[EditorProbe] Destroy");

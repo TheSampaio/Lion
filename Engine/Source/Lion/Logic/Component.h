@@ -70,6 +70,17 @@ namespace Lion
 		// do not are not asked.
 		virtual void OnCollision(Entity& other) {}
 
+		// Called when the owner stops touching an entity it previously reported through OnCollision,
+		// including when either side's collider, body or entity is destroyed. A removed entity is still
+		// listed and readable during the callback; it hears nothing itself.
+		virtual void OnCollisionEnd(Entity& other) {}
+
+		// Called when another entity's collider starts or stops overlapping a trigger collider on the owner.
+		// Triggers report overlap without a physical response. Only the trigger's owner hears these events,
+		// two overlapping triggers each hear the other, and destruction ends an overlap like OnCollisionEnd.
+		virtual void OnTriggerEnter(Entity& other) {}
+		virtual void OnTriggerExit(Entity& other) {}
+
 		// Called once, when the owner leaves the scene.
 		virtual void OnDestroy() {}
 
@@ -94,6 +105,10 @@ namespace Lion
 		// description that lied about the field would be worse than no description at all.
 		LION_API virtual void Serialize(Serializer& serializer) const;
 		LION_API virtual void Deserialize(const Serializer& serializer);
+
+		// Resolves the entity links Deserialize left pending against the entities loaded with it, in their saved
+		// order. Loaders call it once every entity exists and before any of them wakes.
+		LION_API void LinkReferences(const std::vector<Reference<Entity>>& entities);
 
 		friend Entity;
 

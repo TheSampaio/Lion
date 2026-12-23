@@ -3,6 +3,7 @@
 
 #include <Lion/Audio/Audio.h>
 #include <Lion/Core/Asset.h>
+#include <Lion/Core/Automation.h>
 #include <Lion/Core/Clock.h>
 #include <Lion/Core/Input.h>
 #include <Lion/Core/Filesystem.h>
@@ -141,6 +142,7 @@ namespace Lion
 	{
 		// Initializes Window, Graphics and Renderer
 		Initialize();
+		Automation::Start();
 
 #ifdef LN_DEBUG
 		// Show graphics information
@@ -163,7 +165,7 @@ namespace Lion
 		// Show window
 		Window::Show();
 
-		if (!IsEditor())
+		if (!IsEditor() && !Automation::IsActive())
 			ShowStartupSplash();
 
 		// Windows services edge dragging through this callback. Install it after the splash so a resize
@@ -173,6 +175,7 @@ namespace Lion
 		do
 		{
 			Window::PollEvents();
+			Automation::BeginFrame();
 			Input::Update();
 			Audio::Update();
 			Frame();
@@ -183,6 +186,8 @@ namespace Lion
 		// release GPU/UI resources safely (the stack destructor only deletes them afterwards).
 		for (Layer* layer : *mStack)
 			layer->OnDetach();
+
+		Automation::Stop();
 	}
 
 	void Application::ShowStartupSplash()
@@ -251,6 +256,7 @@ namespace Lion
 		for (Layer* layer : *mStack)
 			layer->OnRender();
 
+		Automation::EndFrame();
 		Graphics::SwapBuffers();
 
 		mInFrame = false;

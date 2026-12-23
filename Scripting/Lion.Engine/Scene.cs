@@ -44,21 +44,89 @@ public readonly struct Scene
 	public bool IsPaused { get { Span<float> v = stackalloc float[10]; NativeApi.SceneCommand(_handle, 5, v); return v[0] != 0; } set { Span<float> v = stackalloc float[10]; v[0] = value ? 1 : 0; NativeApi.SceneCommand(_handle, 6, v); } }
 	/// <summary>Sets pause even when this scene handle is returned by Entity.Scene.</summary>
 	public void SetPaused(bool value) { Span<float> v = stackalloc float[10]; v[0] = value ? 1 : 0; NativeApi.SceneCommand(_handle, 6, v); }
+	/// <summary>Every collision layer. Physics queries take a mask of layers; bit <c>n</c> selects layer <c>n</c>.</summary>
+	public const uint AllLayers = uint.MaxValue;
+
+	private static void SetLayers(Span<float> values, uint layers) { values[8] = layers & 0xFFFF; values[9] = layers >> 16; }
+
 	/// <summary>Casts a pixel-space segment through the native physics world without allocating on a miss.</summary>
-	public bool Raycast(Vector2 origin, Vector2 translation, out RaycastHit hit, Entity ignore = default)
+	/// <remarks>Like every query, it sees colliders and triggers on <paramref name="layers"/> and skips inactive entities.</remarks>
+	public bool Raycast(Vector2 origin, Vector2 translation, out RaycastHit hit, Entity ignore = default, uint layers = AllLayers)
 	{
-		Span<float> v = stackalloc float[10]; v[0] = origin.X; v[1] = origin.Y; v[2] = translation.X; v[3] = translation.Y;
-		ulong token = NativeApi.SceneCommand(_handle, 7, v, ignore.Handle);
-		hit = token == 0 ? default : new RaycastHit(new Entity(token), new(v[0], v[1]), new(v[2], v[3]), v[4]);
-		return token != 0;
+		Span<float> v = stackalloc float[10]; v[0] = origin.X; v[1] = origin.Y; v[2] = translation.X; v[3] = translation.Y; SetLayers(v, layers);
+		return Hit(NativeApi.SceneCommand(_handle, 7, v, ignore.Handle), v, out hit);
 	}
 	/// <summary>Queries a hit normal without allocating an Entity/Transform view, suitable for grounded checks.</summary>
-	public bool RaycastNormal(Vector2 origin, Vector2 translation, out Vector2 normal, Entity ignore = default)
+	public bool RaycastNormal(Vector2 origin, Vector2 translation, out Vector2 normal, Entity ignore = default, uint layers = AllLayers)
 	{
-		Span<float> v = stackalloc float[10]; v[0] = origin.X; v[1] = origin.Y; v[2] = translation.X; v[3] = translation.Y;
+		Span<float> v = stackalloc float[10]; v[0] = origin.X; v[1] = origin.Y; v[2] = translation.X; v[3] = translation.Y; SetLayers(v, layers);
 		ulong token = NativeApi.SceneCommand(_handle, 7, v, ignore.Handle);
 		normal = new(v[2], v[3]); return token != 0;
 	}
+
+	/// <summary>Sweeps a pixel box rotated by <paramref name="degrees"/> along <paramref name="translation"/> and reports
+	/// the closest hit: the contact point, its normal and the fraction of the translation travelled.</summary>
+	/// <remarks>A collider already overlapping the box at the start is hit at fraction zero.</remarks>
+	public bool CastBox(Vector2 center, Vector2 size, float degrees, Vector2 translation, out RaycastHit hit, Entity ignore = default, uint layers = AllLayers)
+	{
+		if (size.X <= 0 || size.Y <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+		Span<float> v = stackalloc float[10]; v[0] = center.X; v[1] = center.Y; v[2] = size.X; v[3] = size.Y; v[5] = degrees;
+		v[6] = translation.X; v[7] = translation.Y; SetLayers(v, layers);
+		return Hit(NativeApi.SceneCommand(_handle, 23, v, ignore.Handle), v, out hit);
+	}
+
+	/// <summary>Sweeps a pixel circle along <paramref name="translation"/> and reports the closest hit, like CastBox.</summary>
+	public bool CastCircle(Vector2 center, float radius, Vector2 translation, out RaycastHit hit, Entity ignore = default, uint layers = AllLayers)
+	{
+		if (radius <= 0) throw new ArgumentOutOfRangeException(nameof(radius));
+		Span<float> v = stackalloc float[10]; v[0] = center.X; v[1] = center.Y; v[2] = radius; v[4] = 1;
+		v[6] = translation.X; v[7] = translation.Y; SetLayers(v, layers);
+		return Hit(NativeApi.SceneCommand(_handle, 23, v, ignore.Handle), v, out hit);
+	}
+
+	private static bool Hit(ulong token, Span<float> v, out RaycastHit hit)
+	{
+		hit = token == 0 ? default : new RaycastHit(new Entity(token), new(v[0], v[1]), new(v[2], v[3]), v[4]);
+		return token != 0;
+	}
+
+	/// <summary>Finds active entities whose colliders, triggers included, overlap an axis-aligned pixel box.</summary>
+	/// <returns>The total number found; only the first <c>results.Length</c> are written. Each written Entity view
+	/// allocates like a Raycast hit, so pass an empty span to count overlaps without allocating.</returns>
+	public int OverlapBox(Vector2 center, Vector2 size, Span<Entity> results, Entity ignore = default, uint layers = AllLayers)
+		=> OverlapBox(center, size, 0, results, ignore, layers);
+
+	/// <summary>Finds active entities whose colliders, triggers included, overlap a pixel box rotated by
+	/// <paramref name="degrees"/>.</summary>
+	/// <returns>The total number found, written as by the axis-aligned OverlapBox.</returns>
+	public int OverlapBox(Vector2 center, Vector2 size, float degrees, Span<Entity> results, Entity ignore = default, uint layers = AllLayers)
+	{
+		if (size.X <= 0 || size.Y <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+		Span<float> v = stackalloc float[10]; v[0] = center.X; v[1] = center.Y; v[2] = size.X; v[3] = size.Y; v[5] = degrees; SetLayers(v, layers);
+		return Overlap(v, results, ignore);
+	}
+
+	/// <summary>Finds active entities whose colliders, triggers included, overlap a pixel circle.</summary>
+	/// <returns>The total number found; only the first <c>results.Length</c> are written. Each written Entity view
+	/// allocates like a Raycast hit, so pass an empty span to count overlaps without allocating.</returns>
+	public int OverlapCircle(Vector2 center, float radius, Span<Entity> results, Entity ignore = default, uint layers = AllLayers)
+	{
+		if (radius <= 0) throw new ArgumentOutOfRangeException(nameof(radius));
+		Span<float> v = stackalloc float[10]; v[0] = center.X; v[1] = center.Y; v[2] = radius; v[4] = 1; SetLayers(v, layers);
+		return Overlap(v, results, ignore);
+	}
+
+	private int Overlap(Span<float> query, Span<Entity> results, Entity ignore)
+	{
+		int count = checked((int)NativeApi.SceneCommand(_handle, 8, query, ignore.Handle));
+		Span<float> unused = stackalloc float[10];
+		for (int index = 0; index < count && index < results.Length; index++)
+		{
+			results[index] = new Entity(NativeApi.SceneCommand(_handle, 9, unused, (ulong)index));
+		}
+		return count;
+	}
+
 	/// <summary>Obtains a native mixer view for this scene lifetime; cache it during setup.</summary>
 	public AudioMixer Audio => new(this);
 

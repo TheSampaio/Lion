@@ -113,7 +113,7 @@ namespace Lion
 		if (mWorld)
 			mWorld->Unregister(this);
 
-		b2DestroyBody(mBodyId);
+		PhysicsWorld::DestroyBody(mBodyId);
 		mHasBody = false;
 	}
 
@@ -143,6 +143,28 @@ namespace Lion
 
 		const b2Vec2 meters = { pixels.x * PhysicsWorld::MetersPerPixel, pixels.y * PhysicsWorld::MetersPerPixel };
 		b2Body_SetTransform(mBodyId, meters, b2Body_GetRotation(mBodyId));
+
+		// A resting body falls asleep, and Box2D does not wake it on a teleport: it would hang where it was
+		// put, and keep reporting the contacts it had before it moved.
+		if (mType != BodyType::Static)
+			b2Body_SetAwake(mBodyId, true);
+	}
+
+	void RigidBody2D::ApplyForce(const glm::vec2& force)
+	{
+		if (mHasBody)
+			b2Body_ApplyForceToCenter(mBodyId, { force.x * PhysicsWorld::MetersPerPixel, force.y * PhysicsWorld::MetersPerPixel }, true);
+	}
+
+	void RigidBody2D::ApplyImpulse(const glm::vec2& impulse)
+	{
+		if (mHasBody)
+			b2Body_ApplyLinearImpulseToCenter(mBodyId, { impulse.x * PhysicsWorld::MetersPerPixel, impulse.y * PhysicsWorld::MetersPerPixel }, true);
+	}
+
+	float32 RigidBody2D::GetMass() const
+	{
+		return mHasBody ? b2Body_GetMass(mBodyId) : 0.0f;
 	}
 
 	void RigidBody2D::SyncTransform()

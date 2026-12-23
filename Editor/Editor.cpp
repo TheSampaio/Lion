@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 
+#include "Source/AgentCommands.h"
 #include "Source/Sealer.h"
 #include "Source/ProjectExporter.h"
 #include "Source/ProjectBuild.h"
@@ -44,6 +45,9 @@ Lion::Application* Lion::Main()
 	if (const std::optional<int32> code = Sealer::RunFromCommandLine())
 		std::exit(*code);
 
+	if (const std::optional<int> code = AgentCommands::RunFromCommandLine())
+		std::exit(*code);
+
 	// The same export path the modal uses is available to CI and release scripts. It deliberately lives on
 	// the editor executable: packaging a game is editor tooling, while the launcher remains only a player.
 	if (CommandLine::GetCount() == 3 && CommandLine::Get(1) == "--compile-project")
@@ -60,10 +64,18 @@ Lion::Application* Lion::Main()
 		std::exit(succeeded ? 0 : 1);
 	}
 
-	if (CommandLine::GetCount() == 4 && CommandLine::Get(1) == "--export-windows")
+	// An optional configuration exports a development player (Debug or Release) for testing outside the editor.
+	if ((CommandLine::GetCount() == 4 || CommandLine::GetCount() == 5) && CommandLine::Get(1) == "--export-windows")
 	{
-		const ProjectExporter::Result result = ProjectExporter::ExportWindows(
-			CommandLine::Get(2), CommandLine::Get(3));
+		ProjectExporter::Options options;
+		options.destination = CommandLine::Get(3);
+		if (CommandLine::GetCount() == 5)
+		{
+			options.configuration = CommandLine::Get(4);
+			options.sealAssets = options.configuration == "Shipping";
+		}
+
+		const ProjectExporter::Result result = ProjectExporter::ExportWindows(CommandLine::Get(2), options);
 
 		if (!result.buildOutput.empty())
 			std::fputs(result.buildOutput.c_str(), result.succeeded ? stdout : stderr);

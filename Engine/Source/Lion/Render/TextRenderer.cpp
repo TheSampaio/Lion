@@ -19,7 +19,6 @@ namespace Lion
 			return;
 
 		mText = text;
-		mBuiltText.clear();
 	}
 
 	void TextRenderer::SetFontPath(const std::string& path)

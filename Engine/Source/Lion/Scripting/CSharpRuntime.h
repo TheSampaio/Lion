@@ -21,6 +21,12 @@ namespace Lion
 		// Discovers public, concrete Behaviour types with parameterless constructors in an assembly.
 		static LION_API bool LoadAssembly(const std::string& assemblyPath, std::string& error);
 
+		// Replaces the game assembly loaded from previousPath with assemblyPath while gameplay keeps running.
+		// Native scenes, entities, components and physics are untouched; each managed instance of the old
+		// assembly is recreated from the new one without OnAwake and keeps every field it can safely carry.
+		// On failure the previous assembly and its instances stay loaded and error explains why.
+		static LION_API bool ReloadAssembly(const std::string& previousPath, const std::string& assemblyPath, std::string& error);
+
 		// Releases managed instances and native lifetime tokens; the process .NET runtime stays loaded.
 		static LION_API bool Shutdown(std::string& error);
 		static LION_API bool IsInitialized();
@@ -40,7 +46,8 @@ namespace Lion
 
 		static uint64 CreateInstance(Entity& entity, const std::string& typeName, uint32& callbacks);
 		static void Invoke(uint64 instance, int32 callback, float32 deltaTime = 0.0f);
-		static void Collide(uint64 instance, Entity& other);
+		// Phase: 0 collision begin, 1 collision end, 2 trigger enter, 3 trigger exit.
+		static void Contact(uint64 instance, Entity& other, int32 phase);
 		static bool UpdatesWhenPaused(uint64 instance);
 		static void FlushComponentRemovals();
 		static void DestroyInstance(uint64 instance);

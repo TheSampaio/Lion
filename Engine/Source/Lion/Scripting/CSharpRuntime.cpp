@@ -47,7 +47,12 @@ namespace Lion
 {
 	namespace
 	{
-		constexpr uint32 kAbiVersion = 4;
+		constexpr uint32 kAbiVersion = 9;
+
+		// Native component kinds as the managed SDK numbers them, by registered name.
+		constexpr const char8* kNativeComponentNames[] = { "TextRenderer", "SpriteRenderer", "Camera2D",
+			"RigidBody2D", "BoxCollider2D", "CircleCollider2D", "AudioPlayer", "ParticleComponent",
+			"PostProcessingComponent", "Button", "CheckBox", "ComboBox", "ProgressBar", "WidgetAnchor" };
 		constexpr int32 kSuccess = 0;
 		constexpr int32 kInvalidLifetime = 1;
 		constexpr int32 kWrongThread = 2;
@@ -101,15 +106,20 @@ namespace Lion
 			int32 (*hostCommand)(int32, float32*, char8*, int32, int32*);
 		};
 
+		// A list crosses as a header naming its element kind and count, then one value per element named
+		// "name[index]". An entity link crosses as its handle; 'options' names the component it requires.
 		struct FieldValue
 		{
 			int32 kind;
+			int32 elementKind;
 			float32 number;
 			int32 integer;
 			float32 x, y;
+			uint64 handle;
 			const char8* text;
+			const char8* options;  // Newline-separated choice names, or a link's required component; may be null.
 		};
-		static_assert(sizeof(FieldValue) == 32);
+		static_assert(sizeof(FieldValue) == 48);
 		using ReceiveField = int32 (*)(void*, const char8*, const FieldValue*);
 		using ReceiveType = int32 (*)(void*, const char8*);
 
@@ -126,11 +136,12 @@ namespace Lion
 			int32 (*describe)(const char8*, void*, ReceiveField) = nullptr;
 			int32 (*readFields)(uint64, void*, ReceiveField) = nullptr;
 			int32 (*writeField)(uint64, const char8*, const FieldValue*) = nullptr;
-			int32 (*collide)(uint64, uint64) = nullptr;
+			int32 (*contact)(uint64, uint64, int32) = nullptr;
 			int32 (*pausedUpdates)(uint64) = nullptr;
+			int32 (*reload)(const char8*, const char8*, int32 (*)(const char8*), void*, int32 (*)(void*, uint64, uint64, uint32)) = nullptr;
 		};
 		static_assert(sizeof(NativeFunctions) == 240);
-		static_assert(sizeof(ManagedFunctions) == 96);
+		static_assert(sizeof(ManagedFunctions) == 104);
 
 		struct RuntimeState
 		{
@@ -151,6 +162,9 @@ namespace Lion
 			std::vector<std::string> scriptNames;
 			std::unordered_map<std::string, std::vector<ScriptingDetail::ScriptField>> fieldDefaults;
 			std::vector<std::pair<uint64, Component*>> pendingComponentRemoval;
+			InputAction stagedAction;  // Built by consecutive binding calls, then committed as one action.
+			std::vector<Entity*> overlapEntities;  // Reused so per-frame overlap queries do not allocate.
+			std::vector<uint64> overlapTokens;
 		};
 
 		RuntimeState& State()
@@ -162,6 +176,30 @@ namespace Lion
 		int32 CanRegister(const char8* name)
 		{
 			try { return name && !ComponentRegistry::Contains(name) ? kSuccess : kFailure; }
+			catch (...) { return kFailure; }
+		}
+
+		// A reload may register its own scripts' names again; any other registered name is still taken.
+		int32 CanReregister(const char8* name)
+		{
+			try
+			{
+				const auto& names = State().scriptNames;
+				return name && (!ComponentRegistry::Contains(name) || std::find(names.begin(), names.end(), name) != names.end())
+					? kSuccess : kFailure;
+			}
+			catch (...) { return kFailure; }
+		}
+
+		using Rebinds = std::unordered_map<uint64, std::pair<uint64, uint32>>;
+		int32 CollectRebind(void* context, uint64 previous, uint64 instance, uint32 callbacks)
+		{
+			try
+			{
+				if (!context) return kFailure;
+				(*static_cast<Rebinds*>(context))[previous] = { instance, callbacks };
+				return kSuccess;
+			}
 			catch (...) { return kFailure; }
 		}
 
@@ -177,22 +215,75 @@ namespace Lion
 			catch (...) { return kFailure; }
 		}
 
+		Reference<Entity> FindEntity(uint64 handle);
+		uint64 EntityToken(const Reference<Entity>& entity);
+
+		// Choice names, or the component a link requires: managed code names a native component by kind.
+		bool ReadOptions(ScriptingDetail::FieldKind kind, const char8* text, ScriptingDetail::ScriptField& field)
+		{
+			using ScriptingDetail::FieldKind;
+			std::string_view names = text ? text : "";
+			if (kind == FieldKind::Entity)
+			{
+				if (names.starts_with('#'))
+				{
+					const int32 index = std::atoi(std::string(names.substr(1)).c_str());
+					if (index < 0 || index >= static_cast<int32>(std::size(kNativeComponentNames))) return false;
+					field.component = kNativeComponentNames[index];
+				}
+				else field.component = names;
+				return true;
+			}
+			if (kind != FieldKind::Choice) return true;
+			while (!names.empty())
+			{
+				const size_t end = names.find('\n');
+				field.options.emplace_back(names.substr(0, end));
+				names = end == std::string_view::npos ? std::string_view() : names.substr(end + 1);
+			}
+			return !field.options.empty();
+		}
+
 		int32 CollectField(void* context, const char8* name, const FieldValue* value)
 		{
 			try
 			{
-				if (!context || !name || !value || value->kind < 0 || value->kind > 4
+				using ScriptingDetail::FieldKind;
+				if (!context || !name || !value || value->kind < 0 || value->kind > 7
 					|| !std::isfinite(value->number) || !std::isfinite(value->x) || !std::isfinite(value->y))
 					return kFailure;
-				ScriptingDetail::ScriptField field;
-				field.name = name;
-				field.kind = static_cast<ScriptingDetail::FieldKind>(value->kind);
+				auto& fields = *static_cast<std::vector<ScriptingDetail::ScriptField>*>(context);
+
+				// An element follows its list's header, which counted how many come.
+				ScriptingDetail::ScriptField* list = !fields.empty() && fields.back().kind == FieldKind::List
+					&& fields.back().elements.size() < static_cast<size_t>(fields.back().integer) ? &fields.back() : nullptr;
+				const std::string expected = list ? list->name + "[" + std::to_string(list->elements.size()) + "]" : std::string();
+				if (list && (expected != name || value->kind != static_cast<int32>(list->elementKind)))
+					return kFailure;
+
+				ScriptingDetail::ScriptField field = list ? list->Element() : ScriptingDetail::ScriptField();
+				field.name = list ? std::string() : std::string(name);
+				field.kind = static_cast<FieldKind>(value->kind);
 				field.number = value->number;
 				field.integer = value->integer;
 				field.x = value->x;
 				field.y = value->y;
 				field.text = value->text ? value->text : "";
-				static_cast<std::vector<ScriptingDetail::ScriptField>*>(context)->push_back(std::move(field));
+				if (field.kind == FieldKind::Entity)
+					field.reference.target = value->handle != 0 ? FindEntity(value->handle) : nullptr;
+				if (field.kind == FieldKind::List)
+				{
+					if (list || value->elementKind < 0 || value->elementKind > 7 || value->elementKind == static_cast<int32>(FieldKind::List)
+						|| value->integer < 0 || value->integer > ScriptingDetail::kMaxListLength)
+						return kFailure;
+					field.elementKind = static_cast<FieldKind>(value->elementKind);
+					field.elements.reserve(static_cast<size_t>(value->integer));
+					if (!ReadOptions(field.elementKind, value->options, field)) return kFailure;
+				}
+				else if (!list && !ReadOptions(field.kind, value->options, field)) return kFailure;
+
+				if (list) list->elements.push_back(std::move(field));
+				else fields.push_back(std::move(field));
 				return kSuccess;
 			}
 			catch (...) { return kFailure; }
@@ -343,6 +434,21 @@ namespace Lion
 			state.entityHandles.emplace(entity.get(), token);
 			state.entities.emplace(token, entity);
 			return token;
+		}
+
+		// A layer mask crosses as two exact 16-bit halves, since a float carries only 24 bits.
+		bool ReadLayers(const float32* values, uint32& layers)
+		{
+			for (int32 index = 0; index < 2; index++)
+				if (values[index] < 0.0f || values[index] > 65535.0f || values[index] != std::floor(values[index])) return false;
+			layers = static_cast<uint32>(values[0]) | (static_cast<uint32>(values[1]) << 16);
+			return true;
+		}
+
+		void WriteLayers(uint32 layers, float32* values)
+		{
+			values[0] = static_cast<float32>(layers & 0xFFFFu);
+			values[1] = static_cast<float32>(layers >> 16);
 		}
 
 		template<typename Operation>
@@ -647,11 +753,8 @@ namespace Lion
 				Component* component = NativeComponent(entity, kind);
 				if (operation == 0)
 				{
-					static constexpr const char8* names[] = { "TextRenderer", "SpriteRenderer", "Camera2D",
-						"RigidBody2D", "BoxCollider2D", "CircleCollider2D", "AudioPlayer", "ParticleComponent",
-						"PostProcessingComponent", "Button", "CheckBox", "ComboBox", "ProgressBar", "WidgetAnchor" };
 					values[0] = component ? 0.0f : 1.0f;
-					return component || entity.AddComponentByName(names[kind]) ? kSuccess : kFailure;
+					return component || entity.AddComponentByName(kNativeComponentNames[kind]) ? kSuccess : kFailure;
 				}
 				if (!component) return kInvalidLifetime;
 				if (operation == 1) { component->OnAwake(); return kSuccess; }
@@ -667,6 +770,9 @@ namespace Lion
 						case 14:
 							if (values[0] < 0 || values[0] > 2) return kFailure;
 							body->SetBodyType(static_cast<BodyType>(static_cast<int32>(values[0]))); body->SetFixedRotation(values[1] != 0); break;
+						case 15: body->ApplyForce({ values[0], values[1] }); break;
+						case 16: body->ApplyImpulse({ values[0], values[1] }); break;
+						case 17: values[0] = body->GetMass(); break;
 						default: return kFailure;
 					}
 					return kSuccess;
@@ -743,19 +849,42 @@ namespace Lion
 					values[0] = position.x; values[1] = position.y; values[2] = camera->GetViewRotation(); values[3] = size.x; values[4] = size.y;
 					return kSuccess;
 				}
+				if (operation >= 76 && operation <= 78)
+				{
+					auto* box = dynamic_cast<BoxCollider2D*>(component);
+					auto* circle = dynamic_cast<CircleCollider2D*>(component);
+					if (!box && !circle) return kFailure;
+					if (operation == 76)
+					{
+						values[0] = static_cast<float32>(box ? box->GetLayer() : circle->GetLayer());
+						WriteLayers(box ? box->GetCollidesWith() : circle->GetCollidesWith(), values + 1);
+					}
+					else if (operation == 77)
+					{
+						if (values[0] < 0 || values[0] >= PhysicsWorld::LayerCount) return kFailure;
+						box ? box->SetLayer(static_cast<int32>(values[0])) : circle->SetLayer(static_cast<int32>(values[0]));
+					}
+					else
+					{
+						uint32 layers = 0;
+						if (!ReadLayers(values + 1, layers)) return kFailure;
+						box ? box->SetCollidesWith(layers) : circle->SetCollidesWith(layers);
+					}
+					return kSuccess;
+				}
 				if (auto* box = dynamic_cast<BoxCollider2D*>(component))
 				{
 					if (operation == 71) box->RefreshShape();
-					else if (operation == 72) { values[0] = box->GetWidth(); values[1] = box->GetHeight(); values[2] = box->GetDensity(); values[3] = box->GetFriction(); values[4] = box->GetRestitution(); }
-					else if (operation == 73) { box->SetWidth(values[0]); box->SetHeight(values[1]); box->SetDensity(values[2]); box->SetFriction(values[3]); box->SetRestitution(values[4]); }
+					else if (operation == 72) { values[0] = box->GetWidth(); values[1] = box->GetHeight(); values[2] = box->GetDensity(); values[3] = box->GetFriction(); values[4] = box->GetRestitution(); values[5] = box->IsTrigger(); }
+					else if (operation == 73) { box->SetWidth(values[0]); box->SetHeight(values[1]); box->SetDensity(values[2]); box->SetFriction(values[3]); box->SetRestitution(values[4]); box->SetTrigger(values[5] != 0); }
 					else return kFailure;
 					return kSuccess;
 				}
 				if (auto* circle = dynamic_cast<CircleCollider2D*>(component))
 				{
 					if (operation == 71) circle->RefreshShape();
-					else if (operation == 74) { values[0] = circle->GetRadius(); values[1] = circle->GetDensity(); values[2] = circle->GetFriction(); values[3] = circle->GetRestitution(); }
-					else if (operation == 75) { circle->SetRadius(values[0]); circle->SetDensity(values[1]); circle->SetFriction(values[2]); circle->SetRestitution(values[3]); }
+					else if (operation == 74) { values[0] = circle->GetRadius(); values[1] = circle->GetDensity(); values[2] = circle->GetFriction(); values[3] = circle->GetRestitution(); values[4] = circle->IsTrigger(); }
+					else if (operation == 75) { circle->SetRadius(values[0]); circle->SetDensity(values[1]); circle->SetFriction(values[2]); circle->SetRestitution(values[3]); circle->SetTrigger(values[4] != 0); }
 					else return kFailure;
 					return kSuccess;
 				}
@@ -826,6 +955,13 @@ namespace Lion
 				return kSuccess;
 			});
 		}
+		void WriteHit(bool found, const PhysicsRaycastHit& hit, uint64* other, float32* values)
+		{
+			*other = found ? EntityToken(SharedEntity(hit.entity)) : 0;
+			values[0] = hit.position.x; values[1] = hit.position.y; values[2] = hit.normal.x; values[3] = hit.normal.y; values[4] = hit.fraction;
+		}
+
+		// Physics queries take their layer mask in values 8 and 9.
 		int32 SceneCommand(uint64 token, int32 operation, uint64* other, float32* values, const char8* text)
 		{
 			if (!other || !values) return kFailure;
@@ -846,10 +982,48 @@ namespace Lion
 				else if (operation == 7)
 				{
 					const auto ignore = *other == 0 ? nullptr : FindEntity(*other);
+					uint32 layers = 0;
+					if (!ReadLayers(values + 8, layers)) return kFailure;
 					PhysicsRaycastHit hit;
-					const bool found = scene.GetPhysicsWorld()->Raycast({ values[0], values[1] }, { values[2], values[3] }, hit, ignore.get());
-					*other = found ? EntityToken(SharedEntity(hit.entity)) : 0;
-					values[0] = hit.position.x; values[1] = hit.position.y; values[2] = hit.normal.x; values[3] = hit.normal.y; values[4] = hit.fraction;
+					WriteHit(scene.GetPhysicsWorld()->Raycast({ values[0], values[1] }, { values[2], values[3] }, hit, ignore.get(), layers), hit, other, values);
+				}
+				else if (operation == 8)
+				{
+					// values: center x/y, box width/height or circle radius, 0 for a box or 1 for a circle, box degrees.
+					const auto ignore = *other == 0 ? nullptr : FindEntity(*other);
+					uint32 layers = 0;
+					if (!ReadLayers(values + 8, layers)) return kFailure;
+					auto& state = State();
+					PhysicsWorld* world = scene.GetPhysicsWorld();
+					if (values[4] == 0) world->OverlapBox({ values[0], values[1] }, { values[2], values[3] }, values[5], state.overlapEntities, ignore.get(), layers);
+					else if (values[4] == 1) world->OverlapCircle({ values[0], values[1] }, values[2], state.overlapEntities, ignore.get(), layers);
+					else return kFailure;
+					state.overlapTokens.clear();
+					for (Entity* entity : state.overlapEntities)
+					{
+						const auto known = state.entityHandles.find(entity);
+						state.overlapTokens.push_back(known != state.entityHandles.end() ? known->second : EntityToken(SharedEntity(entity)));
+					}
+					*other = state.overlapTokens.size();
+				}
+				else if (operation == 9)
+				{
+					if (*other >= State().overlapTokens.size()) return kFailure;
+					*other = State().overlapTokens[*other];
+				}
+				else if (operation == 23)
+				{
+					// values: as an overlap, then the translation in 6 and 7; the hit comes back as a raycast's.
+					const auto ignore = *other == 0 ? nullptr : FindEntity(*other);
+					uint32 layers = 0;
+					if (!ReadLayers(values + 8, layers)) return kFailure;
+					PhysicsRaycastHit hit;
+					const glm::vec2 center{ values[0], values[1] }, translation{ values[6], values[7] };
+					bool found = false;
+					if (values[4] == 0) found = scene.GetPhysicsWorld()->CastBox(center, { values[2], values[3] }, values[5], translation, hit, ignore.get(), layers);
+					else if (values[4] == 1) found = scene.GetPhysicsWorld()->CastCircle(center, values[2], translation, hit, ignore.get(), layers);
+					else return kFailure;
+					WriteHit(found, hit, other, values);
 				}
 				else if (operation == 10 && values[0] >= 0 && values[0] <= 2) Audio::SetBusVolume(static_cast<AudioBus>(static_cast<int32>(values[0])), values[1]);
 				else if (operation == 11 && text && values[3] >= 0 && values[3] <= 2)
@@ -880,10 +1054,69 @@ namespace Lion
 				return kSuccess;
 			});
 		}
+		const InputAction* FindMappedAction(const std::string& name)
+		{
+			for (const InputAction& candidate : Input::GetActionMap())
+				if (candidate.name == name) return &candidate;
+			return nullptr;
+		}
+
+		bool ReadBinding(const float32* values, InputBinding& binding)
+		{
+			for (int32 index = 0; index < 4; index++) if (!std::isfinite(values[index])) return false;
+			const int32 device = static_cast<int32>(values[0]), code = static_cast<int32>(values[1]), gamepad = static_cast<int32>(values[3]);
+			static constexpr int32 kLastCode[] = { GLFW_KEY_LAST, GLFW_MOUSE_BUTTON_LAST, GLFW_GAMEPAD_BUTTON_LAST, GLFW_GAMEPAD_AXIS_LAST };
+			if (device < 0 || device > 3 || code < 0 || code > kLastCode[device] || gamepad < -1 || gamepad > GLFW_JOYSTICK_LAST) return false;
+			binding = { static_cast<InputDevice>(device), code, values[2], gamepad };
+			return true;
+		}
+
+		void WriteBinding(const InputBinding& binding, float32* values)
+		{
+			values[0] = static_cast<float32>(binding.device); values[1] = static_cast<float32>(binding.code);
+			values[2] = binding.scale; values[3] = static_cast<float32>(binding.gamepad);
+		}
+
+		// Binding operations exchange four values: device, code, scale and gamepad.
+		int32 BindingQuery(uint64 handle, int32 operation, int32 index, float32* values)
+		{
+			const auto found = State().actions.find(handle);
+			if (found == State().actions.end()) return kInvalidLifetime;
+			const InputAction* action = FindMappedAction(found->second);
+			InputAction& staged = State().stagedAction;
+			if (operation == 9) { values[0] = action ? static_cast<float32>(action->bindings.size()) : 0.0f; values[1] = action ? action->deadzone : 0.2f; }
+			else if (operation == 10)
+			{
+				if (!action || index < 0 || static_cast<size_t>(index) >= action->bindings.size()) return kFailure;
+				WriteBinding(action->bindings[index], values);
+			}
+			else if (operation == 11)
+			{
+				if (!std::isfinite(values[0]) || values[0] < 0.0f || values[0] > 0.99f) return kFailure;
+				staged = { found->second, values[0], {} };
+			}
+			else if (operation == 12)
+			{
+				InputBinding binding;
+				if (staged.name != found->second || !ReadBinding(values, binding)) return kFailure;
+				staged.bindings.push_back(binding);
+			}
+			else if (operation == 13)
+			{
+				if (staged.name != found->second) return kFailure;
+				Input::SetAction(staged);
+				staged = {};
+			}
+			else return kFailure;
+			return kSuccess;
+		}
+
 		int32 InputQuery(uint64 action, int32 operation, int32 code, int32 gamepad, float32* values)
 		{
 			const int32 status = CheckRuntime();
 			if (status != kSuccess || !values) return status == kSuccess ? kFailure : status;
+			try { if (operation >= 9 && operation <= 13) return BindingQuery(action, operation, code, values); }
+			catch (...) { return kFailure; }
 			if (operation != 0 && operation != 2 && !Window::IsAvailable()) return kUnavailable;
 			if (operation == 0)
 			{
@@ -899,6 +1132,13 @@ namespace Lion
 			else if (operation == 6 && code >= 0 && code <= GLFW_KEY_LAST) values[0] = Input::GetKeyPress(static_cast<KeyCode>(code));
 			else if (operation == 7 && code >= 0 && code <= GLFW_KEY_LAST) values[0] = Input::GetKeyTap(static_cast<KeyCode>(code));
 			else if (operation == 8 && code >= 0 && code <= GLFW_MOUSE_BUTTON_LAST) values[0] = Input::GetMouseButtonPress(code);
+			else if (operation == 14)
+			{
+				InputBinding binding;
+				const bool found = Input::GetPressedBinding(binding);
+				if (found) WriteBinding(binding, values + 1);
+				values[0] = found;
+			}
 			else return kFailure;
 			return kSuccess;
 		}
@@ -952,6 +1192,22 @@ namespace Lion
 					}
 					return kSuccess;
 				}
+				if (operation == 20)
+				{
+					const std::string map = Input::SerializeActionMap(Input::GetActionMap());
+					if (map.size() >= static_cast<size_t>(INT_MAX)) return kFailure;
+					*required = static_cast<int32>(map.size()) + 1;
+					if (text) { if (capacity < *required) return kFailure; std::memcpy(text, map.c_str(), *required); }
+					return kSuccess;
+				}
+				if (operation == 21)
+				{
+					std::vector<InputAction> actions;
+					if (!text || !Input::ParseActionMap(text, actions)) return kFailure;
+					Input::SetActionMap(actions);
+					return kSuccess;
+				}
+				if (operation == 22) return Input::LoadActionMap(ResolveResourcePath(Input::kDefaultActionMapFile)) ? kSuccess : kFailure;
 				if (!Window::IsAvailable()) return kUnavailable;
 				const bool mutating = operation == 2 || operation == 4 || operation == 5 || operation == 6 || operation == 7 || operation == 9 || operation == 11 || operation == 12;
 				if (mutating && Application::IsEditor()) return kUnavailable;
@@ -1096,7 +1352,7 @@ namespace Lion
 		if (bind(&kNativeFunctions, &functions) != kSuccess || functions.version != kAbiVersion
 			|| functions.size != sizeof(ManagedFunctions) || !functions.loadAssembly || !functions.create
 			|| !functions.invoke || !functions.destroy || !functions.shutdown || !functions.enumerateTypes
-			|| !functions.describe || !functions.readFields || !functions.writeField || !functions.collide || !functions.pausedUpdates)
+			|| !functions.describe || !functions.readFields || !functions.writeField || !functions.contact || !functions.pausedUpdates || !functions.reload)
 		{
 			error = "The Lion native and managed scripting ABIs are incompatible.";
 			return false;
@@ -1150,6 +1406,54 @@ namespace Lion
 		return true;
 	}
 
+	bool CSharpRuntime::ReloadAssembly(const std::string& previousPath, const std::string& assemblyPath, std::string& error)
+	{
+		if (CheckRuntime() != kSuccess)
+		{
+			error = "Assembly reloading requires an initialized runtime on the engine thread.";
+			return false;
+		}
+
+		RuntimeState& state = State();
+		state.error.clear();
+		Rebinds rebinds;
+		if (state.managed.reload(previousPath.c_str(), assemblyPath.c_str(), CanReregister, &rebinds, CollectRebind) != kSuccess)
+		{
+			error = state.error;
+			return false;
+		}
+
+		// Every live instance belongs to an entity that was given a token when the instance was created.
+		state.fieldDefaults.clear();
+		std::vector<CSharpScript*> scripts;
+		for (const auto& [token, owner] : state.entities)
+			if (const Reference<Entity> entity = owner.lock())
+				for (const auto& component : entity->GetComponents())
+					if (auto* script = dynamic_cast<CSharpScript*>(component.get()); script && rebinds.contains(script->GetInstance()))
+						scripts.push_back(script);
+		for (CSharpScript* script : scripts)
+		{
+			const auto& [instance, callbacks] = rebinds.at(script->GetInstance());
+			script->Rebind(instance, callbacks);
+		}
+
+		std::vector<std::string> names;
+		if (state.managed.enumerateTypes(&names, CollectType) != kSuccess)
+		{
+			error = state.error;
+			return false;
+		}
+		for (const std::string& name : state.scriptNames)
+			if (std::find(names.begin(), names.end(), name) == names.end())
+				ComponentRegistry::UnregisterNamed(name);
+		for (const std::string& name : names)
+			if (!ComponentRegistry::Contains(name))
+				ComponentRegistry::RegisterNamed(name, [name]() -> Scope<Component> { return MakeScope<CSharpScript>(name); });
+		state.scriptNames = std::move(names);
+		error.clear();
+		return true;
+	}
+
 	uint64 CSharpRuntime::CreateInstance(Entity& entity, const std::string& typeName, uint32& callbacks)
 	{
 		if (CheckRuntime() != kSuccess || !State().gameplayActive || !entity.GetScene())
@@ -1185,10 +1489,10 @@ namespace Lion
 			State().managed.invoke(instance, callback, deltaTime);
 	}
 
-	void CSharpRuntime::Collide(uint64 instance, Entity& other)
+	void CSharpRuntime::Contact(uint64 instance, Entity& other, int32 phase)
 	{
 		if (instance != 0 && CheckRuntime() == kSuccess && State().gameplayActive)
-			State().managed.collide(instance, EntityToken(SharedEntity(&other)));
+			State().managed.contact(instance, EntityToken(SharedEntity(&other)), phase);
 	}
 
 	bool CSharpRuntime::UpdatesWhenPaused(uint64 instance)
@@ -1293,17 +1597,34 @@ namespace Lion
 		return true;
 	}
 
+	static int32 WriteField(uint64 instance, const std::string& name, const ScriptingDetail::ScriptField& field)
+	{
+		using ScriptingDetail::FieldKind;
+		uint64 handle = 0;
+		if (field.kind == FieldKind::Entity)
+			if (const Reference<Entity> target = field.reference.target.lock())
+				handle = EntityToken(target);
+
+		const int32 count = field.kind == FieldKind::List ? static_cast<int32>(field.elements.size()) : field.integer;
+		const FieldValue value = { static_cast<int32>(field.kind), static_cast<int32>(field.elementKind), field.number, count,
+			field.x, field.y, handle, field.text.c_str(), nullptr };
+		if (State().managed.writeField(instance, name.c_str(), &value) != kSuccess)
+			return kFailure;
+
+		for (size_t index = 0; index < field.elements.size(); index++)
+			if (WriteField(instance, name + "[" + std::to_string(index) + "]", field.elements[index]) != kSuccess)
+				return kFailure;
+
+		return kSuccess;
+	}
+
 	bool CSharpRuntime::WriteFields(uint64 instance, const std::vector<ScriptingDetail::ScriptField>& fields)
 	{
 		if (instance == 0 || CheckRuntime() != kSuccess)
 			return false;
 		for (const auto& field : fields)
-		{
-			const FieldValue value = { static_cast<int32>(field.kind), field.number, field.integer,
-				field.x, field.y, field.text.c_str() };
-			if (State().managed.writeField(instance, field.name.c_str(), &value) != kSuccess)
+			if (WriteField(instance, field.name, field) != kSuccess)
 				return false;
-		}
 		return true;
 	}
 

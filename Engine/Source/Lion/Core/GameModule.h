@@ -23,6 +23,8 @@ namespace Lion
 	constexpr const char8* kPlayerSettingsFile = "Config/Player.lnplayer";
 
 	class DynamicLibrary;
+	class Entity;
+	class Scene;
 
 	// Loads a game module, attributing everything it registers to it. Returns whether it loaded.
 	//
@@ -41,4 +43,33 @@ namespace Lion
 	//
 	// Whatever holds live instances of the module's types has to be gone by the time this is called.
 	LION_API void UnloadGameModule(DynamicLibrary& module);
+
+	// The game module's components, taken out of a running scene so the module can be rebuilt under it. Its
+	// state lives and dies inside the engine library, whichever module holds the handle.
+	class DetachedComponents
+	{
+	public:
+		LION_API DetachedComponents();
+		LION_API ~DetachedComponents();
+		LION_API DetachedComponents(DetachedComponents&& other) noexcept;
+		LION_API DetachedComponents& operator=(DetachedComponents&& other) noexcept;
+
+		// How many components are waiting to be reattached.
+		LION_API size_t GetCount() const;
+
+	private:
+		struct State;
+		Scope<State> mState;
+
+		friend LION_API DetachedComponents DetachModuleComponents(Scene& scene);
+		friend LION_API int32 ReattachModuleComponents(DetachedComponents& detached);
+	};
+
+	// Reloading a module during play, in two halves around the unload and load. Detaching saves and destroys
+	// every component the module defines; nothing else in the scene, physics included, is touched.
+	// Reattaching recreates each one from the newly loaded module at its place, with its fields and links, and
+	// wakes it as if it had just been added. Module state that is not a reflected field, and static state, starts
+	// over. Returns how many could not be recreated because the new build no longer registers them.
+	LION_API DetachedComponents DetachModuleComponents(Scene& scene);
+	LION_API int32 ReattachModuleComponents(DetachedComponents& detached);
 }

@@ -17,7 +17,13 @@ namespace ProjectScripting
 		const std::filesystem::path& sdkDirectory, std::string& error);
 	void Unload();
 
-	// Packages the SDK, compiled scripts and an app-local .NET runtime from the installed SDK.
-	bool PackPlayer(const std::filesystem::path& project, const std::filesystem::path& sdkDirectory,
-		const std::filesystem::path& destination, std::string& runtimeVersion, std::string& error);
+	// Swaps the running C# catalog for the freshly compiled one in place, during Play, keeping the scene
+	// and the state managed instances can carry. On failure the running build keeps playing.
+	bool Reload(const std::filesystem::path& project, const std::string& configuration, std::string& error);
+
+	// Packages the SDK, the scripts compiled in 'configuration' and an app-local .NET runtime from the installed
+	// SDK. Only Shipping leaves the scripts' symbols behind; a development player keeps them for stack traces.
+	bool PackPlayer(const std::filesystem::path& project, const std::string& configuration,
+		const std::filesystem::path& sdkDirectory, const std::filesystem::path& destination,
+		std::string& runtimeVersion, std::string& error);
 }

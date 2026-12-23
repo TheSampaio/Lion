@@ -34,6 +34,9 @@ namespace Lion
 		// Issues an indexed draw for the currently bound geometry.
 		static void DrawIndexed(uint32 indexCount);
 
+		// Copies the drawn back buffer as RGB rows, bottom row first.
+		static void ReadFrame(uint32 width, uint32 height, std::vector<uint8>& pixels);
+
 	private:
 		static Scope<RendererAPI> sRendererAPI;
 	};

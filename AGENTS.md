@@ -14,6 +14,7 @@ area from the build target:
 | `Sandbox/` | `Game` | Runtime | `lion-game.dll` | Built-in Brickout module; components live in `Sandbox/Assets/Scripts/` |
 | `Editor/` | `Mane` | Tools | `Lion.exe` | Lion editor |
 | `Launcher/` | `Launcher` | Tools | `lion-launcher.exe` | Thin standalone launcher; owns no game behavior |
+| `Mcp/` | `Lion.Mcp` (.NET, not in `Lion.sln`) | Tools | `lion-mcp.exe` | MCP server that lets coding agents build, run and inspect games |
 
 Module filenames are fixed in `Lion/Core/GameModule.h`, not derived from a project name. Loaders must
 not care what a game calls itself. `lion-game.loaded.dll` is the editor's private hot-reload copy.
@@ -25,7 +26,7 @@ not care what a game calls itself. `lion-game.loaded.dll` is the editor's privat
 
 ## Git delivery
 
-- Work on `dev`. Always commit verified work and push it to `origin/dev`; never merge or modify `main`.
+- Work on `develop`. Always commit verified work and push it to `origin/develop`; never merge or modify `main`.
   The user opens and merges the PR.
 - Bump `kVersion` in `Engine/Source/Lion/Core/Version.h` before committing: patch for a fix, minor for a
   new capability, and major for behavior that breaks games written against the earlier version. The
@@ -76,9 +77,11 @@ Apply these to every change:
   backend at this boundary rather than branching the entity/component model.
 - The game is a dynamically loaded module. Loading runs component static registration. Keep component
   factories and live instances from surviving module unload.
-- Hot reload serializes the scene, drops registry factories and live components, unloads the private DLL
-  copy, loads the rebuilt module, and deserializes. Nothing may retain a `Reference<Entity>` whose
-  component vtable points into the unloaded module.
+- Hot reload outside Play serializes the scene, drops registry factories and live components, unloads the
+  private DLL copy, loads the rebuilt module, and deserializes. During Play, `DetachModuleComponents` saves
+  and destroys only the module's components, the module is swapped, and `ReattachModuleComponents`
+  recreates them in place and wakes them; the scene, physics and C# instances keep running. Nothing may
+  retain a `Reference<Entity>` whose component vtable points into the unloaded module.
 - Keep engine, game module, editor, and launcher responsibilities separate. The launcher owns no game
   behavior.
 - The editor and game module share one `lion-core.dll` and the `/MD` runtime. This makes registry state
@@ -101,6 +104,10 @@ Apply these to every change:
   `.lnassembly`, `.lninput`, images, and audio. Sealing is obfuscation, not encryption, because the key
   ships with the player.
 - Module filenames live in `Lion/Core/GameModule.h`.
+- Test automation of a running player lives only in `Lion/Core/Automation.h`. It is opt-in per process
+  through `LION_AUTOMATION_PIPE`, never runs in the editor, and compiles to nothing in Shipping. Injected
+  input goes through `AutomatedWindowBackend` so gameplay reads it through its normal queries. Do not add
+  another remote-control path; extend that protocol and `Mcp/` together (see `Docs/Tools/mcp.md`).
 - Shortcut handling lives in the shared shortcut path.
 - An Assembly is one reusable rooted entity hierarchy stored as a sealed `.lnassembly` asset. A containing
   scene stores only its resource-relative Assembly path and the instance root's Transform placement; the
@@ -187,6 +194,9 @@ Scripts\Build.bat Shipping
 ```
 
 The build graph is declared by project dependencies; the script does not manually order projects.
+`Scripts\Build.bat` then builds `lion-mcp.exe` through `Scripts\BuildMcp.bat` when the .NET 10 SDK is
+present. Changes to `Automation` or `Mcp/` are verified with `Scripts\VerifyMcp.ps1 -Configuration Debug`
+and `-Configuration Release`.
 Post-build steps create their destination directories.
 
 Manual generation and builds:

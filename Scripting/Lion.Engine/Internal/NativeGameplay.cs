@@ -23,16 +23,7 @@ internal static unsafe partial class NativeApi
 		fixed (byte* utf8 = text == null ? null : Encoding.UTF8.GetBytes(text + '\0'))
 			CheckStatus(_functions.HostCommand(operation, pointer, utf8, 0, &required));
 	}
-	internal static string WindowTitle()
-	{
-		CheckThread();
-		float* values = stackalloc float[10]; int required;
-		CheckStatus(_functions.HostCommand(10, values, null, 0, &required));
-		if (required < 1 || required > 1_048_576) throw new InvalidOperationException("Window title exceeds the supported size.");
-		byte[] buffer = new byte[required];
-		fixed (byte* output = buffer) CheckStatus(_functions.HostCommand(10, values, output, buffer.Length, &required));
-		return Encoding.UTF8.GetString(buffer, 0, required - 1);
-	}
+	internal static string WindowTitle() => HostText(10);
 	internal static byte[] ReadResource(string path)
 	{
 		CheckThread(); ResourcePath.Validate(path);
@@ -90,9 +81,28 @@ internal static unsafe partial class NativeApi
 	internal static Vector2 InputQuery(ulong action, int operation, int code = 0, int gamepad = 0)
 	{
 		CheckThread();
-		float* values = stackalloc float[2];
+		float* values = stackalloc float[4];
 		CheckStatus(_functions.InputQuery(action, operation, code, gamepad, values));
 		return new Vector2(values[0], values[1]);
+	}
+
+	/// <summary>Binding operations exchange four values: device, code, scale and gamepad (capture adds a found flag first).</summary>
+	internal static void InputBindingQuery(ulong action, int operation, Span<float> values, int index = 0)
+	{
+		CheckThread();
+		if (values.Length != 5) throw new ArgumentException("A binding query requires five values.");
+		fixed (float* pointer = values) CheckStatus(_functions.InputQuery(action, operation, index, 0, pointer));
+	}
+
+	internal static string HostText(int operation)
+	{
+		CheckThread();
+		float* values = stackalloc float[10]; int required;
+		CheckStatus(_functions.HostCommand(operation, values, null, 0, &required));
+		if (required < 1 || required > 16 * 1024 * 1024) throw new InvalidOperationException("Native text exceeds the supported size.");
+		byte[] buffer = new byte[required];
+		fixed (byte* output = buffer) CheckStatus(_functions.HostCommand(operation, values, output, buffer.Length, &required));
+		return Encoding.UTF8.GetString(buffer, 0, required - 1);
 	}
 
 	internal static T Field<T>(ulong entity, int kind, string name, T value, bool write)

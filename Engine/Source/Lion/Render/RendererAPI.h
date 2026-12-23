@@ -38,6 +38,9 @@ namespace Lion
 		// Issues an indexed draw for the currently bound geometry.
 		virtual void DrawIndexed(uint32 indexCount) = 0;
 
+		// Copies the window's back buffer as RGB rows, bottom row first, after a frame has been drawn into it.
+		virtual void ReadFrame(uint32 width, uint32 height, std::vector<uint8>& pixels) = 0;
+
 		// Returns the backend currently selected at compile time.
 		static GraphicsAPI GetAPI() { return sAPI; }
 

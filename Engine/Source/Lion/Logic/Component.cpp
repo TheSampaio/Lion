@@ -38,6 +38,20 @@ namespace Lion
 				mSerializer.Write(std::string(name) + ".z", value.z);
 			}
 
+			// A link still waiting to be resolved keeps the place it was loaded with, so passing an entity
+			// through text before its neighbours exist loses nothing.
+			void FieldEntity(const char8* name, EntityReference& value, const std::string&) override
+			{
+				const auto target = value.target.lock();
+				mSerializer.Write(name, target ? mSerializer.IndexOf(target.get()) : value.savedIndex);
+			}
+
+			bool BeginList(const char8* name, int32& count) override
+			{
+				mSerializer.Write(std::string(name) + ".count", count);
+				return true;
+			}
+
 		private:
 			Serializer& mSerializer;
 		};
@@ -67,9 +81,75 @@ namespace Lion
 				value.z = mSerializer.ReadFloat(std::string(name) + ".z", value.z);
 			}
 
+			// The target may not exist yet; LinkReferences resolves the place once every entity does.
+			void FieldEntity(const char8* name, EntityReference& value, const std::string&) override
+			{
+				value.target.reset();
+				value.savedIndex = mSerializer.ReadInt(name, -1);
+			}
+
+			bool BeginList(const char8* name, int32& count) override
+			{
+				count = std::max(mSerializer.ReadInt(std::string(name) + ".count", count), 0);
+				return true;
+			}
+
 		private:
 			const Serializer& mSerializer;
 		};
+
+		class LinkingReflector : public Reflector
+		{
+		public:
+			explicit LinkingReflector(const std::vector<Reference<Entity>>& entities) : mEntities(entities) {}
+
+			void Field(const char8*, float32&) override {}
+			void Field(const char8*, int32&) override {}
+			void Field(const char8*, bool&) override {}
+			void Field(const char8*, std::string&) override {}
+			void Field(const char8*, Vector&) override {}
+			void FieldVector2(const char8*, float32&, float32&) override {}
+			void FieldAsset(const char8*, std::string&) override {}
+			void FieldChoice(const char8*, std::string&, const std::vector<std::string>&) override {}
+
+			void FieldEntity(const char8*, EntityReference& value, const std::string&) override
+			{
+				if (value.savedIndex < 0)
+					return;
+
+				if (value.savedIndex < static_cast<int32>(mEntities.size()))
+					value.target = mEntities[value.savedIndex];
+
+				value.savedIndex = -1;
+			}
+
+		private:
+			const std::vector<Reference<Entity>>& mEntities;
+		};
+	}
+
+	void Reflector::FieldEntity(const char8*, EntityReference&, const std::string&)
+	{
+	}
+
+	bool Reflector::BeginList(const char8*, int32&)
+	{
+		return true;
+	}
+
+	void Reflector::EndList()
+	{
+	}
+
+	void Component::LinkReferences(const std::vector<Reference<Entity>>& entities)
+	{
+		LinkingReflector reflector(entities);
+		Reflect(reflector);
+	}
+
+	void Reflector::FieldChoice(const char8* name, std::string& value, const std::vector<std::string>&)
+	{
+		Field(name, value);
 	}
 
 	void Reflector::FieldVector2(const char8* name, float32& x, float32& y)

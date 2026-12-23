@@ -2,6 +2,8 @@
 
 namespace Lion
 {
+	class Entity;
+
 	// Abstract key/value archive used to persist and restore a Component's fields.
 	//
 	// The engine backs this with JSON, but components — including user-defined ones that live in the
@@ -24,5 +26,9 @@ namespace Lion
 		virtual int32 ReadInt(const std::string& key, int32 fallback = 0) const = 0;
 		virtual bool ReadBool(const std::string& key, bool fallback = false) const = 0;
 		virtual std::string ReadString(const std::string& key, const std::string& fallback = std::string()) const = 0;
+
+		// An entity link is saved as its target's index among the entities saved together, -1 for none or for
+		// one outside them. The default knows no entities.
+		virtual int32 IndexOf(const Entity*) const { return -1; }
 	};
 }

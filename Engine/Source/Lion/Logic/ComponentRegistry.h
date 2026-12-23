@@ -44,6 +44,9 @@ namespace Lion
 		static LION_API void BeginModule();
 		static LION_API void EndModule();
 		static LION_API void UnloadModule();
+
+		// Whether 'name' was registered by the loaded game module, and so disappears when it unloads.
+		static LION_API bool IsModuleComponent(const std::string& name);
 	};
 }
 

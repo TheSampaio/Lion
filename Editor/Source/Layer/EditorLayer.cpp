@@ -13,6 +13,8 @@
 #include "../ModuleSymbols.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -26,6 +28,7 @@
 #include <Lion/Logic/ComponentRegistry.h>
 #include <Lion/Logic/Reflector.h>
 #include <Lion/Scripting/CSharpRuntime.h>
+#include <Lion/Scripting/ScriptField.h>
 #include <Lion/Render/RenderCommand.h>
 
 // For running the compile without a console flashing up (see RunCommand). windowsx.h defines IsMaximized
@@ -1849,6 +1852,8 @@ namespace
 		FieldSetter(const char8* name, bool value) : mName(name), mKind(Kind::Bool), mBool(value) {}
 		FieldSetter(const char8* name, const std::string& value) : mName(name), mKind(Kind::String), mString(value) {}
 		FieldSetter(const char8* name, const Vector& value) : mName(name), mKind(Kind::Vector), mVector(value) {}
+		FieldSetter(const char8* name, const EntityReference& value) : mName(name), mKind(Kind::Entity), mEntity(value) {}
+		static FieldSetter ListCount(const char8* name, int32 count) { FieldSetter setter(name, count); setter.mKind = Kind::ListCount; return setter; }
 
 		void Field(const char8* name, float32& value) override     { if (Matches(name, Kind::Float))  value = mFloat; }
 		void Field(const char8* name, int32& value) override       { if (Matches(name, Kind::Int))    value = mInt; }
@@ -1856,9 +1861,17 @@ namespace
 		void Field(const char8* name, std::string& value) override { if (Matches(name, Kind::String)) value = mString; }
 		void Field(const char8* name, Vector& value) override      { if (Matches(name, Kind::Vector)) value = mVector; }
 		void FieldAsset(const char8* name, std::string& path) override { if (Matches(name, Kind::String)) path = mString; }
+		void FieldEntity(const char8* name, EntityReference& value, const std::string&) override { if (Matches(name, Kind::Entity)) value = mEntity; }
+
+		// Only the list being resized needs its count changed; its elements are walked to reach nested names.
+		bool BeginList(const char8* name, int32& count) override
+		{
+			if (Matches(name, Kind::ListCount)) count = mInt;
+			return true;
+		}
 
 	private:
-		enum class Kind { Float, Int, Bool, String, Vector };
+		enum class Kind { Float, Int, Bool, String, Vector, Entity, ListCount };
 
 		bool Matches(const char8* name, Kind kind) const { return kind == mKind && mName == name; }
 
@@ -1870,6 +1883,7 @@ namespace
 		bool mBool = false;
 		std::string mString;
 		Vector mVector;
+		EntityReference mEntity;
 	};
 
 	bool ContainsNoCase(const std::string& haystack, const std::string& needle)
@@ -5904,6 +5918,90 @@ bool EditorLayer::DrawComponentHeader(const char8* icon, const char8* name, int 
 	return open;
 }
 
+template<typename T>
+void EditorLayer::DrawColliderFilterProperties(const T* collider)
+{
+	bool trigger = collider->IsTrigger();
+	PropertyLabel("Trigger");
+	if (ImGui::Checkbox("##trigger", &trigger))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([&](T* target) { target->SetTrigger(trigger); });
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##resetTrigger", trigger))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([](T* target) { target->SetTrigger(false); });
+	}
+
+	static const auto layerNames = []
+	{
+		std::array<std::string, PhysicsWorld::LayerCount> names;
+		for (int32 layer = 0; layer < PhysicsWorld::LayerCount; layer++) names[layer] = "Layer " + std::to_string(layer);
+		return names;
+	}();
+	static const auto layerItems = []
+	{
+		std::array<const char8*, PhysicsWorld::LayerCount> items;
+		for (int32 layer = 0; layer < PhysicsWorld::LayerCount; layer++) items[layer] = layerNames[layer].c_str();
+		return items;
+	}();
+
+	int32 layer = collider->GetLayer();
+	PropertyLabel("Layer");
+	if (CompactCombo("##layer", layer, layerItems.data(), PhysicsWorld::LayerCount))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([&](T* target) { target->SetLayer(layer); });
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##resetLayer", layer != 0))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([](T* target) { target->SetLayer(0); });
+	}
+
+	// The mask previews as a word at either extreme, as the one layer it holds, or as a count.
+	const uint32 mask = collider->GetCollidesWith();
+	const int32 count = std::popcount(mask);
+	std::string preview = mask == PhysicsWorld::AllLayers ? "Everything" : mask == 0 ? "Nothing"
+		: count == 1 ? layerNames[std::countr_zero(mask)] : std::to_string(count) + " layers";
+
+	PropertyLabel("Collides With");
+	if (BeginCompactCombo("##collidesWith", preview.c_str()))
+	{
+		std::optional<uint32> chosen;
+		if (ImGui::Selectable("Everything", mask == PhysicsWorld::AllLayers, ImGuiSelectableFlags_DontClosePopups)) chosen = PhysicsWorld::AllLayers;
+		if (ImGui::Selectable("Nothing", mask == 0, ImGuiSelectableFlags_DontClosePopups)) chosen = 0u;
+		ImGui::Separator();
+
+		for (int32 bit = 0; bit < PhysicsWorld::LayerCount; bit++)
+		{
+			bool included = (mask & (1u << bit)) != 0;
+			if (ImGui::Checkbox(layerNames[bit].c_str(), &included))
+				chosen = included ? (mask | (1u << bit)) : (mask & ~(1u << bit));
+		}
+
+		ImGui::EndCombo();
+
+		if (chosen && *chosen != mask)
+		{
+			RecordSnapshot();
+			ApplyToSelection<T>([&](T* target) { target->SetCollidesWith(*chosen); });
+		}
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##resetCollidesWith", mask != PhysicsWorld::AllLayers))
+	{
+		RecordSnapshot();
+		ApplyToSelection<T>([](T* target) { target->SetCollidesWith(PhysicsWorld::AllLayers); });
+	}
+}
+
 bool EditorLayer::DrawFloatProperty(const char8* label, float32& value, float32 speed, float32 minimum,
 	float32 maximum, std::optional<float32> defaultValue)
 {
@@ -6267,11 +6365,131 @@ void EditorLayer::ApplyReflectedField(const std::string& typeName, const char8* 
 	ApplyReflectorToSelection(typeName, setter);
 }
 
+void EditorLayer::ApplyReflectedField(const std::string& typeName, const char8* field, const EntityReference& value)
+{
+	FieldSetter setter(field, value);
+	ApplyReflectorToSelection(typeName, setter);
+}
+
+void EditorLayer::ApplyReflectedListCount(const std::string& typeName, const char8* field, int32 count)
+{
+	FieldSetter setter = FieldSetter::ListCount(field, count);
+	ApplyReflectorToSelection(typeName, setter);
+}
+
+const char8* EditorLayer::InspectorReflector::Label(const char8* name)
+{
+	const std::string_view text(name);
+	const size_t open = text.rfind('[');
+	if (open == std::string_view::npos || !text.ends_with(']'))
+		return name;
+
+	mLabel = "Element " + std::string(text.substr(open + 1, text.size() - open - 2));
+	return mLabel.c_str();
+}
+
+void EditorLayer::InspectorReflector::FieldEntity(const char8* name, EntityReference& value, const std::string& component)
+{
+	mDrew = true;
+
+	const Reference<Entity> target = value.target.lock();
+	const std::string preview = target ? target->GetName() : "None";
+
+	ImGui::PushID(name);
+	PropertyLabel(Label(name));
+
+	// Only entities that carry what the field needs are offered, whether picked or dropped.
+	const auto accepts = [&](const Entity& entity) { return !entity.IsFolder() && (component.empty() || entity.HasComponentByName(component)); };
+	std::optional<Reference<Entity>> chosen;
+
+	if (BeginCompactCombo("##value", preview.c_str()))
+	{
+		if (ImGui::Selectable("None", !target))
+			chosen = Reference<Entity>();
+
+		for (const auto& entity : mEditor.mScene->GetEntities())
+		{
+			if (!accepts(*entity))
+				continue;
+
+			ImGui::PushID(entity.get());
+			if (ImGui::Selectable(entity->GetName().c_str(), entity == target))
+				chosen = entity;
+			ImGui::PopID();
+		}
+
+		ImGui::EndCombo();
+	}
+
+	if (ImGui::BeginDragDropTarget())
+	{
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("LN_ENTITY"))
+		{
+			const Entity* dropped = *static_cast<Entity* const*>(payload->Data);
+			for (const auto& entity : mEditor.mScene->GetEntities())
+				if (entity.get() == dropped && accepts(*entity))
+					chosen = entity;
+		}
+
+		ImGui::EndDragDropTarget();
+	}
+
+	SameLineRowEnd();
+	if (ResetToDefaultButton("##reset", target != nullptr))
+		chosen = Reference<Entity>();
+
+	if (chosen && *chosen != target)
+	{
+		mEditor.RecordSnapshot();
+		value.target = *chosen;
+		value.savedIndex = -1;
+		mEditor.ApplyReflectedField(mTypeName, name, value);
+	}
+
+	ImGui::PopID();
+}
+
+bool EditorLayer::InspectorReflector::BeginList(const char8* name, int32& count)
+{
+	mDrew = true;
+	ImGui::PushID(name);
+
+	// Elements keep the Inspector's label column rather than indenting under the list, so their values line up
+	// with every other field's.
+	const bool open = ImGui::TreeNodeEx("##list", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen
+		| ImGuiTreeNodeFlags_NoTreePushOnOpen, "%s", Label(name));
+	if (!open)
+	{
+		ImGui::PopID();
+		return false;
+	}
+
+	int32 size = count;
+	PropertyLabel("Size");
+	if (ImGui::DragInt("##size", &size, 0.1f, 0, ScriptingDetail::kMaxListLength))
+	{
+		count = std::clamp(size, 0, ScriptingDetail::kMaxListLength);
+		mEditor.ApplyReflectedListCount(mTypeName, name, count);
+	}
+
+	if (ImGui::IsItemActivated()) mEditor.BeginEdit();
+	if (ImGui::IsItemDeactivatedAfterEdit()) mEditor.CommitEdit();
+
+	SameLineRowEnd();
+	ResetToDefaultButton("##reset", false);
+	return true;
+}
+
+void EditorLayer::InspectorReflector::EndList()
+{
+	ImGui::PopID();
+}
+
 void EditorLayer::InspectorReflector::FieldVector2(const char8* name, float32& x, float32& y)
 {
 	mDrew = true;
 	float32 values[] = { x, y };
-	if (mEditor.DrawVectorControl(name, values, 2, 0.1f, 0.0f))
+	if (mEditor.DrawVectorControl(Label(name), values, 2, 0.1f, 0.0f))
 	{
 		x = values[0];
 		y = values[1];
@@ -6298,7 +6516,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, float32& value)
 	}
 
 	// No range and no default: the component said it was a number, not what a sensible one would be.
-	if (mEditor.DrawFloatProperty(name, value, 0.1f, 0.0f, 0.0f, std::nullopt))
+	if (mEditor.DrawFloatProperty(Label(name), value, 0.1f, 0.0f, 0.0f, std::nullopt))
 		mEditor.ApplyReflectedField(mTypeName, name, value);
 }
 
@@ -6307,7 +6525,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, int32& value)
 	mDrew = true;
 
 	ImGui::PushID(name);
-	PropertyLabel(name);
+	PropertyLabel(Label(name));
 
 	if (ImGui::DragInt("##value", &value))
 		mEditor.ApplyReflectedField(mTypeName, name, value);
@@ -6334,7 +6552,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, bool& value)
 	mDrew = true;
 
 	ImGui::PushID(name);
-	PropertyLabel(name);
+	PropertyLabel(Label(name));
 
 	if (ImGui::Checkbox("##value", &value))
 	{
@@ -6357,7 +6575,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, std::string& valu
 		int32 selected = value == "Master" ? 0 : (value == "Music" ? 2 : 1);
 
 		ImGui::PushID(name);
-		PropertyLabel(name);
+		PropertyLabel(Label(name));
 
 		if (CompactCombo("##value", selected, buses, IM_ARRAYSIZE(buses)))
 		{
@@ -6377,7 +6595,7 @@ void EditorLayer::InspectorReflector::Field(const char8* name, std::string& valu
 	buffer[length] = '\0';
 
 	ImGui::PushID(name);
-	PropertyLabel(name);
+	PropertyLabel(Label(name));
 
 	if (ImGui::InputText("##value", buffer, sizeof(buffer)))
 		value = buffer;
@@ -6387,6 +6605,34 @@ void EditorLayer::InspectorReflector::Field(const char8* name, std::string& valu
 	{
 		mEditor.ApplyReflectedField(mTypeName, name, value);
 		mEditor.CommitEdit();
+	}
+
+	SameLineRowEnd();
+	ResetToDefaultButton("##reset", false);
+	ImGui::PopID();
+}
+
+void EditorLayer::InspectorReflector::FieldChoice(const char8* name, std::string& value, const std::vector<std::string>& options)
+{
+	mDrew = true;
+	if (options.empty())
+		return;
+
+	std::vector<const char8*> items;
+	items.reserve(options.size());
+	for (const std::string& option : options)
+		items.push_back(option.c_str());
+	const auto found = std::find(options.begin(), options.end(), value);
+	int32 selected = found == options.end() ? 0 : static_cast<int32>(found - options.begin());
+
+	ImGui::PushID(name);
+	PropertyLabel(Label(name));
+
+	if (CompactCombo("##value", selected, items.data(), static_cast<int32>(items.size())))
+	{
+		mEditor.RecordSnapshot();
+		value = options[selected];
+		mEditor.ApplyReflectedField(mTypeName, name, value);
 	}
 
 	SameLineRowEnd();
@@ -6879,6 +7125,7 @@ void EditorLayer::DrawProperties()
 
 				float32 restitution = collider->GetRestitution();
 				if (DrawFloatProperty("Restitution", restitution, 0.01f, 0.0f, 1.0f, 0.0f)) ApplyToSelection<BoxCollider2D>([&](BoxCollider2D* target) { target->SetRestitution(restitution); });
+				DrawColliderFilterProperties(collider);
 			}
 		}
 		else if (CircleCollider2D* collider = dynamic_cast<CircleCollider2D*>(component))
@@ -6897,6 +7144,7 @@ void EditorLayer::DrawProperties()
 
 				float32 restitution = collider->GetRestitution();
 				if (DrawFloatProperty("Restitution", restitution, 0.01f, 0.0f, 1.0f, 0.0f)) ApplyToSelection<CircleCollider2D>([&](CircleCollider2D* target) { target->SetRestitution(restitution); });
+				DrawColliderFilterProperties(collider);
 			}
 		}
 		else
@@ -8111,6 +8359,23 @@ void EditorLayer::DrawLayoutPopups()
 
 bool EditorLayer::LoadGameModule()
 {
+	const std::filesystem::path runtime = StageGameModule();
+	const bool loaded = !runtime.empty() && Lion::LoadGameModule(mGameModule, runtime.string());
+
+	if (loaded)
+		Log::Console(LogLevel::Success, "[Editor] Loaded the game module.");
+
+	std::string managedError;
+	if (!ProjectScripting::Load(ActiveProjectDirectory(), BuildConfiguration(), ResourceRootDirectory(), managedError))
+	{
+		Log::Console(LogLevel::Error, "[Editor] " + managedError);
+		return false;
+	}
+	return loaded;
+}
+
+std::filesystem::path EditorLayer::StageGameModule()
+{
 	// Anchored to the executable, not to the working directory: the module sits with the editor's own
 	// binaries, and the editor is not always started from that folder (Visual Studio runs it from the
 	// project directory, and a shortcut can point anywhere). The *copy* goes to the Data folder, which
@@ -8134,7 +8399,7 @@ bool EditorLayer::LoadGameModule()
 	if (!std::filesystem::exists(source, error))
 	{
 		Log::Console(LogLevel::Warning, "[Editor] No game module next to the editor; only the built-in components are available.");
-		return false;
+		return {};
 	}
 
 	// Load a *copy*: Windows locks a loaded library, so leaving the original alone is what lets the
@@ -8144,23 +8409,11 @@ bool EditorLayer::LoadGameModule()
 	if (error)
 	{
 		Log::Console(LogLevel::Error, LION_FORMAT_TEXT("[Editor] Could not copy the game module: {}.", error.message()));
-		return false;
+		return {};
 	}
 
 	CopyGameSymbols(source.parent_path(), data);
-
-	const bool loaded = Lion::LoadGameModule(mGameModule, runtime.string());
-
-	if (loaded)
-		Log::Console(LogLevel::Success, "[Editor] Loaded the game module.");
-
-	std::string managedError;
-	if (!ProjectScripting::Load(active, BuildConfiguration(), root, managedError))
-	{
-		Log::Console(LogLevel::Error, "[Editor] " + managedError);
-		return false;
-	}
-	return loaded;
+	return runtime;
 }
 
 void EditorLayer::DrawExportPopup()
@@ -8878,8 +9131,51 @@ void EditorLayer::UnloadGameModule()
 	Lion::UnloadGameModule(mGameModule);
 }
 
+void EditorLayer::ReloadGameplayInPlace()
+{
+	// Play keeps its scene, entities and physics. Only the module's own components are taken out, across the
+	// unload and load, and come back from the new build; the C# build is swapped underneath its scripts.
+	const std::filesystem::path active = ActiveProjectDirectory();
+	bool nativeReloaded = true;
+	int32 lost = 0;
+
+	// A C#-only project's module is a fixed bootstrap with no components; it stays loaded.
+	if (mGameModule.IsLoaded() && (active.empty() || ProjectBuild::HasNativeSources(active)))
+	{
+		Lion::DetachedComponents detached = Lion::DetachModuleComponents(*mScene);
+		Lion::UnloadGameModule(mGameModule);
+		const std::filesystem::path runtime = StageGameModule();
+		nativeReloaded = !runtime.empty() && Lion::LoadGameModule(mGameModule, runtime.string());
+		lost = Lion::ReattachModuleComponents(detached);
+	}
+
+	std::string error;
+	const bool managedReloaded = !CSharpRuntime::IsInitialized() || !ProjectScripting::HasSources(active)
+		|| ProjectScripting::Reload(active, BuildConfiguration(), error);
+
+	DismissBusyToasts();
+	if (nativeReloaded && managedReloaded && lost == 0)
+	{
+		Log::Console(LogLevel::Success, "[Editor] Reloaded gameplay in place; Play state was kept.");
+		PushToast("Reloaded gameplay", false);
+		return;
+	}
+
+	if (!nativeReloaded)
+		Log::Console(LogLevel::Error, "[Editor] The rebuilt game module did not load; its components are gone until a build loads.");
+	if (!managedReloaded)
+		Log::Console(LogLevel::Error, "[Editor] C# reload failed; the running build keeps playing: " + error);
+	PushToast("Gameplay reload was incomplete", false);
+}
+
 void EditorLayer::ReloadGameModule()
 {
+	if (mPlaying)
+	{
+		ReloadGameplayInPlace();
+		return;
+	}
+
 	// Every component the module defines is about to lose the code behind its vtable, so the scene
 	// makes a round trip through its serialized form: those components are dropped now and recreated
 	// by name from the freshly loaded module. Undo/redo and the clipboard are plain text already.

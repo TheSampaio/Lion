@@ -21,20 +21,22 @@ internal unsafe struct ManagedFunctions
 	internal delegate* unmanaged[Cdecl]<byte*, void*, delegate* unmanaged[Cdecl]<void*, byte*, FieldValue*, int>, int> Describe;
 	internal delegate* unmanaged[Cdecl]<ulong, void*, delegate* unmanaged[Cdecl]<void*, byte*, FieldValue*, int>, int> ReadFields;
 	internal delegate* unmanaged[Cdecl]<ulong, byte*, FieldValue*, int> WriteField;
-	internal delegate* unmanaged[Cdecl]<ulong, ulong, int> Collide;
+	internal delegate* unmanaged[Cdecl]<ulong, ulong, int, int> Contact;
 	internal delegate* unmanaged[Cdecl]<ulong, int> PausedUpdates;
+	internal delegate* unmanaged[Cdecl]<byte*, byte*, delegate* unmanaged[Cdecl]<byte*, int>, void*,
+		delegate* unmanaged[Cdecl]<void*, ulong, ulong, uint, int>, int> Reload;
 }
 
-internal static unsafe class ScriptRuntime
+internal static unsafe partial class ScriptRuntime
 {
 	internal static int CurrentCallback { get; private set; } = -1;
-	private sealed class Instance(Behaviour behaviour)
+	internal sealed class Instance(Behaviour behaviour)
 	{
 		internal readonly Behaviour Behaviour = behaviour;
 		internal bool Faulted;
 	}
 
-	private sealed class GameContext(string assemblyPath) : AssemblyLoadContext(isCollectible: true)
+	internal sealed class GameContext(string assemblyPath) : AssemblyLoadContext(isCollectible: true)
 	{
 		private readonly AssemblyDependencyResolver _resolver = new(assemblyPath);
 		protected override Assembly? Load(AssemblyName assemblyName)
@@ -53,11 +55,16 @@ internal static unsafe class ScriptRuntime
 		}
 	}
 
-	private sealed record ScriptType(Func<Behaviour> Create, uint Callbacks, Dictionary<string, FieldMetadata> Fields);
+	internal sealed record ScriptType(Func<Behaviour> Create, uint Callbacks, Dictionary<string, FieldMetadata> Fields, GameContext Context);
 	private static readonly string[] CallbackNames = ["OnAwake", "OnEnable", "OnDisable", "OnUpdateBegin", "OnUpdate", "OnUpdateEnd"];
+	private static readonly string[] ContactNames = [nameof(Behaviour.OnCollision), nameof(Behaviour.OnCollisionEnd),
+		nameof(Behaviour.OnTriggerEnter), nameof(Behaviour.OnTriggerExit)];
 	private static readonly Dictionary<string, ScriptType> Factories = new(StringComparer.Ordinal);
 	private static readonly Dictionary<ulong, Instance> Instances = [];
 	private static readonly Dictionary<string, GameContext> Contexts = new(StringComparer.OrdinalIgnoreCase);
+	// Unload only requests collection; these let verification prove that nothing still roots a game.
+	private static readonly List<WeakReference> UnloadedContexts = [];
+	internal static int UnloadedContextTotal { get; private set; }
 	private static ulong _nextInstance;
 	internal static T? GetBehaviour<T>(ulong id) where T : Behaviour => Instances.TryGetValue(id, out var instance) ? instance.Behaviour as T : null;
 
@@ -66,7 +73,7 @@ internal static unsafe class ScriptRuntime
 	{
 		try
 		{
-			if (managed == null || managed->Version != 4 || managed->Size != sizeof(ManagedFunctions)
+			if (managed == null || managed->Version != 9 || managed->Size != sizeof(ManagedFunctions)
 				|| !NativeApi.Bind(native))
 			{
 				return 1;
@@ -80,8 +87,9 @@ internal static unsafe class ScriptRuntime
 			managed->Describe = &Describe;
 			managed->ReadFields = &ReadFields;
 			managed->WriteField = &WriteField;
-			managed->Collide = &Collide;
+			managed->Contact = &Contact;
 			managed->PausedUpdates = &PausedUpdates;
+			managed->Reload = &Reload;
 			return 0;
 		}
 		catch { return 1; }
@@ -101,39 +109,7 @@ internal static unsafe class ScriptRuntime
 				throw new InvalidOperationException($"Assembly '{assemblyPath}' is already loaded.");
 			}
 			pending = new GameContext(assemblyPath);
-			var assembly = pending.LoadFromAssemblyPath(assemblyPath);
-			var discovered = new Dictionary<string, ScriptType>(StringComparer.Ordinal);
-			foreach (var type in assembly.GetTypes())
-			{
-				if (type.IsAbstract || type.ContainsGenericParameters || !type.IsPublic || !type.IsSubclassOf(typeof(Behaviour)))
-				{
-					continue;
-				}
-				var constructor = type.GetConstructor(Type.EmptyTypes)
-					?? throw new InvalidOperationException($"Behaviour '{type.FullName}' needs a public parameterless constructor.");
-				string name = type.FullName!;
-				if (Factories.ContainsKey(name))
-				{
-					throw new InvalidOperationException($"Behaviour '{name}' is already registered.");
-				}
-				fixed (byte* nativeName = Encoding.UTF8.GetBytes(name + '\0'))
-				{
-					if (canRegister == null || canRegister(nativeName) != 0)
-					{
-						throw new InvalidOperationException($"Behaviour '{name}' conflicts with an existing native component.");
-					}
-				}
-				uint callbacks = 0;
-				for (int index = 0; index < CallbackNames.Length; index++)
-				{
-					var method = type.GetMethod(CallbackNames[index], index < 3 ? Type.EmptyTypes : [typeof(float)]);
-					if (method?.DeclaringType != typeof(Behaviour)) { callbacks |= 1u << index; }
-				}
-				if (type.GetMethod(nameof(Behaviour.OnCollision), [typeof(Entity)])?.DeclaringType != typeof(Behaviour)) callbacks |= 1u << 6;
-				if (type.GetMethod(nameof(Behaviour.OnRender), Type.EmptyTypes)?.DeclaringType != typeof(Behaviour)) callbacks |= 1u << 8;
-				discovered.Add(name, new ScriptType(Expression.Lambda<Func<Behaviour>>(Expression.New(constructor)).Compile(), callbacks,
-					FieldMetadata.Discover(type)));
-			}
+			var discovered = Discover(pending, pending.LoadFromAssemblyPath(assemblyPath), canRegister, null);
 			foreach (var entry in discovered)
 			{
 				Factories.Add(entry.Key, entry.Value);
@@ -142,7 +118,49 @@ internal static unsafe class ScriptRuntime
 			pending = null;
 			return 0;
 		}
-		catch (Exception exception) { pending?.Unload(); return Report(0, "Assembly discovery", exception); }
+		catch (Exception exception) { Unload(pending); return Report(0, "Assembly discovery", exception); }
+	}
+
+	// 'replacing' is the context a reload retires: its names may be registered again by the new build.
+	private static Dictionary<string, ScriptType> Discover(GameContext context, Assembly assembly,
+		delegate* unmanaged[Cdecl]<byte*, int> canRegister, GameContext? replacing)
+	{
+		var discovered = new Dictionary<string, ScriptType>(StringComparer.Ordinal);
+		foreach (var type in assembly.GetTypes())
+		{
+			if (type.IsAbstract || type.ContainsGenericParameters || !type.IsPublic || !type.IsSubclassOf(typeof(Behaviour)))
+			{
+				continue;
+			}
+			var constructor = type.GetConstructor(Type.EmptyTypes)
+				?? throw new InvalidOperationException($"Behaviour '{type.FullName}' needs a public parameterless constructor.");
+			string name = type.FullName!;
+			if (Factories.TryGetValue(name, out var existing) && existing.Context != replacing)
+			{
+				throw new InvalidOperationException($"Behaviour '{name}' is already registered.");
+			}
+			fixed (byte* nativeName = Encoding.UTF8.GetBytes(name + '\0'))
+			{
+				if (canRegister == null || canRegister(nativeName) != 0)
+				{
+					throw new InvalidOperationException($"Behaviour '{name}' conflicts with an existing native component.");
+				}
+			}
+			uint callbacks = 0;
+			for (int index = 0; index < CallbackNames.Length; index++)
+			{
+				var method = type.GetMethod(CallbackNames[index], index < 3 ? Type.EmptyTypes : [typeof(float)]);
+				if (method?.DeclaringType != typeof(Behaviour)) { callbacks |= 1u << index; }
+			}
+			for (int phase = 0; phase < ContactNames.Length; phase++)
+			{
+				if (type.GetMethod(ContactNames[phase], [typeof(Entity)])?.DeclaringType != typeof(Behaviour)) callbacks |= 1u << ContactBit(phase);
+			}
+			if (type.GetMethod(nameof(Behaviour.OnRender), Type.EmptyTypes)?.DeclaringType != typeof(Behaviour)) callbacks |= 1u << 8;
+			discovered.Add(name, new ScriptType(Expression.Lambda<Func<Behaviour>>(Expression.New(constructor)).Compile(), callbacks,
+				FieldMetadata.Discover(type), context));
+		}
+		return discovered;
 	}
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -226,7 +244,7 @@ internal static unsafe class ScriptRuntime
 		{
 			NativeApi.CheckThread();
 			var owner = Instances[id].Behaviour;
-			Factories[owner.GetType().FullName!].Fields[Marshal.PtrToStringUTF8((nint)name)!].Apply(owner, value);
+			FieldMetadata.Write(Factories[owner.GetType().FullName!].Fields, owner, Marshal.PtrToStringUTF8((nint)name)!, value);
 			return 0;
 		}
 		catch (Exception exception) { return Report(0, "Script field write", exception); }
@@ -273,8 +291,11 @@ internal static unsafe class ScriptRuntime
 		4 => "OnUpdate", 5 => "OnUpdateEnd", _ => "Unknown callback"
 	};
 
+	// Collision begin kept its original bit; later contact phases follow OnRender's bit 8.
+	private static int ContactBit(int phase) => phase == 0 ? 6 : 8 + phase;
+
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-	private static int Collide(ulong id, ulong other)
+	private static int Contact(ulong id, ulong other, int phase)
 	{
 		int previous = CurrentCallback;
 		Instance? instance = null;
@@ -284,13 +305,22 @@ internal static unsafe class ScriptRuntime
 			if (!Instances.TryGetValue(id, out instance) || instance.Faulted) return 1;
 			NativeApi.CheckStatus(NativeStatus(instance.Behaviour.Entity.Handle));
 			CurrentCallback = 7;
-			instance.Behaviour.OnCollision(new Entity(other));
+			var entity = new Entity(other);
+			switch (phase)
+			{
+				case 0: instance.Behaviour.OnCollision(entity); break;
+				case 1: instance.Behaviour.OnCollisionEnd(entity); break;
+				case 2: instance.Behaviour.OnTriggerEnter(entity); break;
+				case 3: instance.Behaviour.OnTriggerExit(entity); break;
+				default: throw new ArgumentOutOfRangeException(nameof(phase));
+			}
 			return 0;
 		}
 		catch (Exception exception)
 		{
 			if (instance != null) instance.Faulted = true;
-			return Report(instance?.Behaviour.Entity.Handle ?? 0, "OnCollision", exception);
+			string callback = phase is >= 0 and < 4 ? ContactNames[phase] : "Unknown contact";
+			return Report(instance?.Behaviour.Entity.Handle ?? 0, $"{instance?.Behaviour.GetType().FullName}, {callback}", exception);
 		}
 		finally { CurrentCallback = previous; }
 	}
@@ -309,9 +339,10 @@ internal static unsafe class ScriptRuntime
 		catch (Exception exception) { return Report(0, "Script destruction", exception); }
 	}
 
-	private static int DestroyInstance(ulong id)
+	private static int DestroyInstance(ulong id) => Instances.Remove(id, out var instance) ? RunDestroy(instance) : 0;
+
+	private static int RunDestroy(Instance instance)
 	{
-		if (!Instances.Remove(id, out var instance)) { return 0; }
 		int previousCallback = CurrentCallback;
 		CurrentCallback = 6;
 		try { instance.Behaviour.OnDestroy(); return 0; }
@@ -332,11 +363,33 @@ internal static unsafe class ScriptRuntime
 			bool failed = false;
 			foreach (ulong id in Instances.Keys.ToArray()) { failed |= DestroyInstance(id) != 0; }
 			Factories.Clear();
-			foreach (var context in Contexts.Values) { context.Unload(); }
+			foreach (var context in Contexts.Values) { Unload(context); }
 			Contexts.Clear();
 			return failed ? 1 : 0;
 		}
 		catch (Exception exception) { return Report(0, "Runtime shutdown", exception); }
+	}
+
+	private static void Unload(GameContext? context)
+	{
+		if (context == null) return;
+		context.Unload();
+		UnloadedContexts.Add(new WeakReference(context));
+		UnloadedContextTotal++;
+	}
+
+	/// <summary>Collects until every unloaded game context is reclaimed or the attempts run out.</summary>
+	/// <returns>How many unloaded contexts something still keeps alive.</returns>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static int CountLiveUnloadedContexts(int attempts = 10)
+	{
+		for (int attempt = 0; attempt < attempts && UnloadedContexts.Count > 0; attempt++)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			UnloadedContexts.RemoveAll(context => !context.IsAlive);
+		}
+		return UnloadedContexts.Count;
 	}
 
 	private static int Report(ulong entity, string callback, Exception exception)

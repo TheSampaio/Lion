@@ -506,9 +506,15 @@ private:
 
 	// Game module lifecycle. LoadGameModule loads a copy of Game.dll, leaving the original writable so
 	// it can be rebuilt while the editor runs; ReloadGameModule swaps in that rebuild, taking the
-	// scene out and back through its serialized form so no object outlives the code behind it.
+	// scene out and back through its serialized form so no object outlives the code behind it. During
+	// Play it swaps only the module's components and the C# build, keeping the running scene.
 	bool LoadGameModule();
 	void ReloadGameModule();
+	void ReloadGameplayInPlace();
+
+	// Copies the module to load next to the editor's data, returning the copy, or nothing when there is no
+	// module or the copy failed. The loaded copy is locked, so this runs only while no module is loaded.
+	std::filesystem::path StageGameModule();
 
 	// Drops the module and everything that is code inside it — the registries' factories, and the
 	// components whose vtables live there. A reload does this before loading the rebuilt module; the
@@ -611,6 +617,11 @@ private:
 		}
 	}
 
+	// Box and circle colliders share the trigger switch, taking effect when the shape is next created, and
+	// their collision layer and mask, which apply live.
+	template<typename T>
+	void DrawColliderFilterProperties(const T* collider);
+
 	// The same idea for a component the editor was never compiled against: it cannot call a setter it does
 	// not know the name of, so it hands the other components the field's name and value and lets them find
 	// it themselves. That is what describing a field bought.
@@ -619,6 +630,8 @@ private:
 	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, bool value);
 	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, const std::string& value);
 	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, const Lion::Vector& value);
+	void ApplyReflectedField(const std::string& typeName, const Lion::char8* field, const Lion::EntityReference& value);
+	void ApplyReflectedListCount(const std::string& typeName, const Lion::char8* field, Lion::int32 count);
 	void ApplyReflectorToSelection(const std::string& typeName, Lion::Reflector& setter);
 
 	// Draws a component's described fields into the Inspector. The component names them; this puts the
@@ -636,6 +649,10 @@ private:
 		void Field(const Lion::char8* name, Lion::Vector& value) override;
 		void FieldVector2(const Lion::char8* name, Lion::float32& x, Lion::float32& y) override;
 		void FieldAsset(const Lion::char8* name, std::string& path) override;
+		void FieldChoice(const Lion::char8* name, std::string& value, const std::vector<std::string>& options) override;
+		void FieldEntity(const Lion::char8* name, Lion::EntityReference& value, const std::string& component) override;
+		bool BeginList(const Lion::char8* name, Lion::int32& count) override;
+		void EndList() override;
 
 		bool DrewAnything() const { return mDrew; }
 
@@ -643,6 +660,10 @@ private:
 		EditorLayer& mEditor;
 		std::string mTypeName;
 		bool mDrew = false;
+		std::string mLabel;
+
+		// A list element is named "List[2]" so edits find it; the Inspector shows it as "Element 2".
+		const Lion::char8* Label(const Lion::char8* name);
 	};
 
 	// Entity clipboard: copy the selection, paste a new entity from the clipboard, or do both at
