@@ -25,7 +25,7 @@ the earlier ones proved, and an engine gap found early is cheaper to close than 
 - **Verified, like Aster Circuit.** Each game ships a README (controls, rules, what it proves) and an
   automated check in the style of `Scripts/VerifyAsterCircuit.ps1`: export it, drive it through its main
   path, and assert the outcome. Record frame time and entity count at its heaviest moment.
-- **Delivery** follows `AGENTS.md`: work on `dev`, atomic commits, bump `kVersion` for engine changes,
+- **Delivery** follows `AGENTS.md`: work on `develop`, atomic commits, bump `kVersion` for engine changes,
   verify all three configurations, inspect visual changes with screenshots, and push verified work.
 
 ## The catalog

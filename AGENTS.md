@@ -26,7 +26,7 @@ not care what a game calls itself. `lion-game.loaded.dll` is the editor's privat
 
 ## Git delivery
 
-- Work on `dev`. Always commit verified work and push it to `origin/dev`; never merge or modify `main`.
+- Work on `develop`. Always commit verified work and push it to `origin/develop`; never merge or modify `main`.
   The user opens and merges the PR.
 - Bump `kVersion` in `Engine/Source/Lion/Core/Version.h` before committing: patch for a fix, minor for a
   new capability, and major for behavior that breaks games written against the earlier version. The
