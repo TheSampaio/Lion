@@ -1,0 +1,7 @@
+{
+  "gravity": [0, 0],
+  "entities": [
+    { "name": "Camera", "components": [{ "type": "Camera2D" }] },
+    { "name": "Hearthling", "components": [{ "type": "Hearthling.App" }] }
+  ]
+}

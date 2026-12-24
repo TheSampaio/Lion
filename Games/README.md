@@ -57,6 +57,12 @@ Lion.Engine SDK and the packaged native scene-player bootstrap.
 | [49 Cave Diver](49-cave-diver/README.md) | [GDD](49-cave-diver/GDD.md) | Seeded cave layout, native item physics, shop and expedition ledger |
 | [50 Dig World](50-dig-world/README.md) | [GDD](50-dig-world/GDD.md) | Bounded tile streaming, sparse terrain edits, lighting and crafting |
 
+## Standalone projects
+
+| Game | Design | Engine exercised |
+| --- | --- | --- |
+| [Hearthling](Hearthling/README.md) | [GDD](Hearthling/Docs/GDD.md), [specs](Hearthling/Docs/Specs) | A real-time virtual pet with a whole life cycle, Sims-like autonomy, illness, an economy, offline catch-up and atomic saves, built with spec-driven development and a headless test suite |
+
 ## Build and verify
 
 Build the Lion solution in Debug, Release and Shipping. From the repository root, run one game or the
