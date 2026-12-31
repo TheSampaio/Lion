@@ -132,7 +132,8 @@ public static class AutonomyTests
 		Assert.Equal(1.0, picky.RefusalOdds(p, new Command { Kind = CommandKind.Feed, ItemId = disliked }).Chance, "picky refusal");
 		p.Current = null;
 		picky.Home.Stock[disliked] = 1;
-		picky.Command(CommandKind.Feed, disliked);
+		var refused = picky.Command(CommandKind.Feed, disliked);
+		Assert.True(!refused.Ok && refused.Message.Contains("refuses"), "the immediate outcome must show the refusal");
 		Assert.Equal(1, picky.Home.Count(disliked), "a refused food was consumed");
 		Assert.True(picky.State.Stats.Refusals == 1 && picky.State.Notice.Contains("refuses"), "refusal reported");
 	}
@@ -182,6 +183,15 @@ public static class AutonomyTests
 		Assert.Equal(coins + 60, sim.State.Coins, "pay");
 		Assert.True(!pet.Away, "still at work");
 		Assert.True(!sim.CanWork().Ok, "worked twice in a day");
+	}
+
+	[Spec("AUTO-09")]
+	public static void UnknownToysAreRefusedWithoutInterruptingThePet()
+	{
+		var sim = Adult();
+		var current = sim.Pet!.Current;
+		var result = sim.Command(CommandKind.Play, "missing_toy");
+		Assert.True(!result.Ok && sim.Pet.Current == current && sim.Pet.Queue.Count == 0, "an unknown toy must be refused before queueing");
 	}
 
 	[Spec("AUTO-01", "AUTO-03", "ITEM-04")]
@@ -236,6 +246,18 @@ public static class EconomyTests
 		Assert.True(!sim.Sell("cardboard_box").Ok, "sold the starter house");
 	}
 
+	[Spec("ECON-03")]
+	public static void ConsumableResaleIsBasedOnOneUse()
+	{
+		var sim = Adult();
+		sim.Home.Stock.Remove("soap");
+		int coins = sim.State.Coins;
+		Assert.True(sim.Buy("soap").Ok, "purchase soap");
+		for (int i = 0; i < 3; i++) Assert.True(sim.Sell("soap").Ok, "sell one use");
+		Assert.Equal(coins - 10 + 3, sim.State.Coins, "the pack costs 10 and each use resells for 1");
+		Assert.Equal(0, sim.Home.Count("soap"), "all uses sold");
+	}
+
 	[Spec("ECON-04")]
 	public static void DailyAllowanceStreaks()
 	{
@@ -245,6 +267,8 @@ public static class EconomyTests
 		for (int i = 0; i < 8; i++) Assert.True(sim.ClaimDaily(day.AddDays(i)).Ok, $"claim day {i}");
 		Assert.Equal(8 * 30 + 50, sim.State.Coins, "eight consecutive days");
 		Assert.True(!sim.ClaimDaily(day.AddDays(7)).Ok, "claimed twice in a day");
+		Assert.True(!sim.ClaimDaily(day.AddDays(6)).Ok, "claimed an earlier day after the clock went backwards");
+		Assert.Equal(8 * 30 + 50, sim.State.Coins, "rolling back the clock must not pay coins");
 		sim.ClaimDaily(day.AddDays(10));
 		Assert.Equal(1, sim.State.Streak, "a missed day resets the streak");
 	}
@@ -302,6 +326,17 @@ public static class EconomyTests
 		Assert.True(sim.FillWater().Ok && sim.Home.Water == 4, "water fill");
 		sim.Home.Mess = 3;
 		Assert.True(sim.Clean().Ok && sim.Home.Mess == 0, "cleaning");
+	}
+
+	[Spec("ITEM-04")]
+	public static void TheFoodBowlRejectsNonFood()
+	{
+		var sim = Adult();
+		sim.Home.Bowl.Clear();
+		int soap = sim.Home.Count("soap");
+		Assert.True(!sim.FillBowl("soap").Ok, "soap accepted as food");
+		Assert.Equal(soap, sim.Home.Count("soap"), "soap uses");
+		Assert.Equal(0, sim.Home.Bowl.Count, "no food added after an invalid request");
 	}
 
 	[Spec("ITEM-05", "ITEM-06")]

@@ -16,6 +16,7 @@ public sealed class TreatCatchRound
 	public const int MaxStrikes = 3;
 
 	readonly Rng _rng;
+	readonly List<(Drop Drop, float At)> _crossings = [];
 	float _spawnTimer;
 	public float Time { get; private set; }
 	public float CatcherX { get; private set; }
@@ -36,32 +37,47 @@ public sealed class TreatCatchRound
 		if (Finished) return;
 		dt = Math.Min(dt, Length - Time);
 		Time += dt;
-		float step = CatcherSpeed * dt;
-		float move = targetX is { } target ? Math.Clamp(target - CatcherX, -step, step) : Math.Clamp(axis, -1, 1) * step;
-		CatcherX = Math.Clamp(CatcherX + move, -Range, Range);
+		float startX = CatcherX;
+		float PositionAt(float elapsed)
+		{
+			float step = CatcherSpeed * elapsed;
+			float move = targetX is { } target ? Math.Clamp(target - startX, -step, step) : Math.Clamp(axis, -1, 1) * step;
+			return Math.Clamp(startX + move, -Range, Range);
+		}
+		CatcherX = PositionAt(dt);
 
+		_crossings.Clear();
+		foreach (var drop in Drops) Fall(drop, dt, 0);
 		_spawnTimer += dt;
 		while (_spawnTimer >= Interval)
 		{
 			_spawnTimer -= Interval;
 			var kind = _rng.Chance(0.25) ? DropKind.Pebble : _rng.Chance(0.1) ? DropKind.Golden : DropKind.Treat;
-			Drops.Add(new Drop { X = _rng.Range(-Range, Range), Y = TopY, Speed = _rng.Range(260, 380), Kind = kind });
+			var drop = new Drop { X = _rng.Range(-Range, Range), Y = TopY, Speed = _rng.Range(260, 380), Kind = kind };
+			Drops.Add(drop);
+			Fall(drop, _spawnTimer, dt - _spawnTimer);
 		}
 
-		foreach (var drop in Drops)
+		_crossings.Sort(static (a, b) => a.At.CompareTo(b.At));
+		foreach (var (drop, at) in _crossings)
 		{
-			if (drop.Done) continue;
-			float before = drop.Y;
-			drop.Y -= drop.Speed * dt;
-			if (before >= CatcherY && drop.Y <= CatcherY && Math.Abs(drop.X - CatcherX) <= CatchWidth)
+			if (Math.Abs(drop.X - PositionAt(at)) > CatchWidth) continue;
+			drop.Done = true;
+			if (drop.Kind == DropKind.Pebble)
 			{
-				drop.Done = true;
-				if (drop.Kind == DropKind.Pebble) Strikes++;
-				else { Coins += Value(drop.Kind); Caught++; }
+				if (++Strikes == MaxStrikes) break;
 			}
-			else if (drop.Y < -380) drop.Done = true;
+			else { Coins += Value(drop.Kind); Caught++; }
 		}
-		Drops.RemoveAll(d => d.Done && d.Y < -380);
+		Drops.RemoveAll(static drop => drop.Done || drop.Y < -380);
+	}
+
+	void Fall(Drop drop, float deltaTime, float start)
+	{
+		float before = drop.Y;
+		drop.Y -= drop.Speed * deltaTime;
+		if (before > CatcherY && drop.Y <= CatcherY)
+			_crossings.Add((drop, start + (before - CatcherY) / drop.Speed));
 	}
 }
 

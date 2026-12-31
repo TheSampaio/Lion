@@ -191,6 +191,7 @@ public sealed class GameState
 {
 	public const int CurrentSchema = 1;
 
+	[System.Text.Json.Serialization.JsonRequired]
 	public int SchemaVersion { get; set; } = CurrentSchema;
 	public ulong RngState { get; set; }
 	/// <summary>Pet seconds since the world began, across generations.</summary>
@@ -209,6 +210,7 @@ public sealed class GameState
 	public List<MemorialEntry> Memorial { get; set; } = [];
 	public Pet? Pet { get; set; }
 	public Home Home { get; set; } = new();
+	[System.Text.Json.Serialization.JsonRequired]
 	public DateTime SavedUtc { get; set; }
 	/// <summary>Raised with every new notice so a presentation can tell when to show one.</summary>
 	public int NoticeSerial { get; set; }

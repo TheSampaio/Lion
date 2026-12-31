@@ -7,29 +7,58 @@ namespace Hearthling;
 public sealed class GamesScreen : Screen
 {
 	public override string Name => "Games";
+	Label _playStatus = null!, _workStatus = null!;
+	Outcome _play, _work;
+	float _statusTimer;
 
 	public override void Build()
 	{
 		NavBar();
 		Title("Games and work");
-		var check = Sim.CanPlayMinigame();
-		Ui.Text(check.Ok ? "Playing costs energy and earns coins, fun and friendship." : check.Message, 0, 210, 16, check.Ok ? Palette.Dim : Palette.Warn);
-		Entry("Treat Catch", "Catch treats, dodge pebbles. 45 seconds.", "treat_catch", 140, () => new TreatCatchScreen(), check.Ok);
-		Entry("Memory Pairs", "Find the six pairs within a minute.", "memory_pairs", 50, () => new MemoryPairsScreen(), check.Ok);
-		var work = Sim.CanWork();
+		_playStatus = Ui.Text("", 0, 210, 16);
+		Entry("Treat Catch", "Catch treats, dodge pebbles. 45 seconds.", "treat_catch", 140, () => new TreatCatchScreen());
+		Entry("Memory Pairs", "Find the six pairs within a minute.", "memory_pairs", 50, () => new MemoryPairsScreen());
 		var b = Sim.Catalog.Balance;
 		Ui.Box(0, -60, 900, 70, Palette.Panel, -5);
 		Ui.Text($"Part-time job: {b.WorkHours:0} h for {b.WorkPay} coins. Adults, once a day.", -420, -66, 15, Palette.Ink, centered: false);
-		Ui.Button("WORK", 360, -60, 140, 40, () => App.Act(Sim.StartWork()), Keys.Letter('J'), 16).Enabled = work.Ok;
-		if (!work.Ok) Ui.Text(work.Message, 0, -110, 14, Palette.Dim);
+		Ui.Button("WORK", 360, -60, 140, 40, () => App.Act(Sim.StartWork()), Keys.Letter('J'), 16);
+		_workStatus = Ui.Text("", 0, -110, 14, Palette.Dim);
+		_play = _work = default;
+		_statusTimer = 0;
+		Tick(0);
 	}
 
-	void Entry(string title, string blurb, string id, float y, Func<Screen> make, bool enabled)
+	public override void Tick(float dt)
+	{
+		_statusTimer -= dt;
+		if (_statusTimer > 0) return;
+		_statusTimer = 0.2f;
+		var play = Sim.CanPlayMinigame();
+		if (play != _play)
+		{
+			_play = play;
+			_playStatus.Set(play.Ok ? "Playing costs energy and earns coins, fun and friendship." : play.Message);
+			_playStatus.Color(play.Ok ? Palette.Dim : Palette.Warn);
+		}
+		var work = Sim.CanWork();
+		if (work != _work)
+		{
+			_work = work;
+			_workStatus.Set(work.Ok ? "" : work.Message);
+		}
+	}
+
+	void Entry(string title, string blurb, string id, float y, Func<Screen> make)
 	{
 		Ui.Box(0, y, 900, 70, Palette.Panel, -5);
 		Ui.Text(title, -420, y + 4, 20, Palette.Accent, centered: false);
 		Ui.Text($"{blurb}  Best {Sim.State.Best.GetValueOrDefault(id)}", -420, y - 22, 14, Palette.Dim, centered: false);
-		Ui.Button("PLAY", 360, y, 140, 40, () => App.Show(make()), 0, 16).Enabled = enabled;
+		Ui.Button("PLAY", 360, y, 140, 40, () =>
+		{
+			var check = Sim.CanPlayMinigame();
+			if (check.Ok) App.Show(make());
+			else App.ShowToast(check.Message, false);
+		}, 0, 16);
 	}
 }
 
@@ -59,6 +88,7 @@ public sealed class TreatCatchScreen : MinigameScreen
 	SpriteRenderer _catcher = null!;
 	Label _hud = null!;
 	Vector2 _lastPointer;
+	float? _pointerTarget;
 
 	public override void Build()
 	{
@@ -79,10 +109,17 @@ public sealed class TreatCatchScreen : MinigameScreen
 		if (Done) return;
 		float axis = (Input.GetKey(Keys.Right) || Input.GetKey(Keys.Letter('D')) ? 1 : 0) - (Input.GetKey(Keys.Left) || Input.GetKey(Keys.Letter('A')) ? 1 : 0);
 		var pointer = Ui.Pointer;
-		float? target = axis == 0 && Vector2.Distance(pointer, _lastPointer) > 0.5f ? pointer.X : null;
-		if (target is null && axis == 0 && Input.GetMouseButton(0)) target = pointer.X;
-		_lastPointer = pointer;
-		_round.Update(Math.Min(dt, 0.1f), axis, target);
+		if (axis != 0)
+		{
+			_lastPointer = pointer;
+			_pointerTarget = null;
+		}
+		else if (Vector2.DistanceSquared(pointer, _lastPointer) > 0.25f || Input.GetMouseButton(0))
+		{
+			_lastPointer = pointer;
+			_pointerTarget = pointer.X;
+		}
+		_round.Update(Math.Min(dt, 0.1f), axis, _pointerTarget);
 
 		_catcher.Entity.Transform.Position = new Vector2(_round.CatcherX, TreatCatchRound.CatcherY);
 		int shown = 0;

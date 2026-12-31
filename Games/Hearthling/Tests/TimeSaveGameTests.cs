@@ -12,6 +12,7 @@ public static class TimeTests
 		Assert.Near(120, Simulation.PetSeconds(60, 2, 1), 1e-9, "brisk");
 		Assert.Near(3600 * 60, Simulation.PetSeconds(60, 1, 3600), 1e-6, "override");
 		Assert.Near(0, Simulation.PetSeconds(-5, 1, 1), 1e-9, "negative time");
+		Assert.Equal(0d, Simulation.PetSeconds(1, 1, double.PositiveInfinity), "infinite multiplier");
 	}
 
 	[Spec("TIME-02")]
@@ -75,7 +76,7 @@ public static class SaveTests
 		var sim = Adult("glimmoth", 21, "neat", "brave");
 		sim.Advance(5 * Simulation.Hour);
 		sim.Infect(sim.Pet!, "flea_itch");
-		var store = new SaveStore(TempDir());
+		var store = new SaveStore(TempDir(), Data);
 		store.Save(sim.State, new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc));
 		store.Save(sim.State, new DateTime(2026, 5, 1, 0, 1, 0, DateTimeKind.Utc));
 		Assert.True(File.Exists(store.SavePath) && File.Exists(store.BackupPath), "save and backup");
@@ -94,7 +95,7 @@ public static class SaveTests
 	[Spec("SAVE-02")]
 	public static void CorruptSavesFallBackSafely()
 	{
-		var store = new SaveStore(TempDir());
+		var store = new SaveStore(TempDir(), Data);
 		Assert.Equal(LoadSource.New, store.Load().Source, "missing save");
 		var sim = Adult();
 		store.Save(sim.State, DateTime.UtcNow);
@@ -106,6 +107,25 @@ public static class SaveTests
 		Assert.True(result.Source == LoadSource.New && File.Exists(store.CorruptPath) && !File.Exists(store.SavePath), "corrupt file kept aside");
 		File.WriteAllText(store.SavePath, "{\"SchemaVersion\":99}");
 		Assert.Equal(LoadSource.New, store.Load().Source, "a future schema is refused");
+	}
+
+	[Spec("SAVE-01", "SAVE-02")]
+	public static void RepairingACorruptSaveRetainsTheGoodBackup()
+	{
+		var store = new SaveStore(TempDir(), Data);
+		var sim = Adult();
+		store.Save(sim.State, DateTime.UtcNow);
+		store.Save(sim.State, DateTime.UtcNow);
+		string good = File.ReadAllText(store.BackupPath);
+		File.WriteAllText(store.SavePath, good.Replace("\"House\":\"cardboard_box\"", "\"House\":\"missing_house\""));
+		Assert.Equal(LoadSource.Backup, store.Load().Source, "a house absent from the catalog must fall back");
+		File.WriteAllText(store.SavePath, "{\"SchemaVersion\":1,\"SavedUtc\":\"2026-12-31T00:00:00Z\",\"Home\":null}");
+		var loaded = store.Load();
+		Assert.Equal(LoadSource.Backup, loaded.Source, "valid JSON with a missing home should fall back");
+		store.Save(loaded.State!, DateTime.UtcNow);
+		Assert.Equal(good, File.ReadAllText(store.BackupPath), "repair must not overwrite the healthy backup");
+		File.WriteAllText(store.SavePath, "bad again");
+		Assert.Equal(LoadSource.Backup, store.Load().Source, "backup remains usable after repair");
 	}
 
 	[Spec("SAVE-05")]
@@ -129,6 +149,17 @@ public static class MinigameTests
 		Assert.True(sim.State.Coins == coins + 30 && pet[Need.Fun] == 75 && pet[Need.Social] == 60 && pet[Need.Energy] == 40, "round effects");
 		Assert.True(!sim.FinishMinigame("treat_catch", 10, 10).Message.StartsWith("New best"), "a lower score is not a best");
 		Assert.Equal(30, sim.State.Best["treat_catch"], "best score");
+	}
+
+	[Spec("GAME-01", "HLTH-10")]
+	public static void ACollapsedPetCannotPlayOrWork()
+	{
+		var sim = Adult();
+		sim.Pet!.Health = 0;
+		sim.Pet.CollapseRemaining = Simulation.Hour;
+		Assert.True(!sim.CanPlayMinigame().Ok && !sim.StartWork().Ok, "activities accepted during a collapse");
+		Assert.True(sim.EmergencyCare().Ok, "emergency care");
+		Assert.True(sim.CanPlayMinigame().Ok && sim.CanWork().Ok, "the recovered pet can play or work");
 	}
 
 	[Spec("GAME-03", "GAME-05")]
@@ -159,6 +190,28 @@ public static class MinigameTests
 			pebbles.Update(1 / 60f, 0, rock?.X);
 		}
 		Assert.True(pebbles.Strikes == 3 && pebbles.Time < TreatCatchRound.Length, "three strikes did not end the round early");
+	}
+
+	[Spec("GAME-03")]
+	public static void TreatCatchStopsScoringOnTheThirdStrike()
+	{
+		var round = new TreatCatchRound(4);
+		for (int i = 0; i < 4; i++)
+			round.Drops.Add(new Drop { X = 0, Y = TreatCatchRound.CatcherY + 1, Speed = 300, Kind = DropKind.Pebble });
+		round.Drops.Add(new Drop { X = 0, Y = TreatCatchRound.CatcherY + 2, Speed = 300, Kind = DropKind.Golden });
+		round.Update(0.1f, 0);
+		Assert.Equal(3, round.Strikes, "maximum strikes");
+		Assert.Equal(0, round.Coins, "reward after game over");
+	}
+
+	[Spec("GAME-03")]
+	public static void TreatCatchUsesTheBasketPositionAtTheCrossing()
+	{
+		var round = new TreatCatchRound(4);
+		round.Drops.Add(new Drop { X = 0, Y = TreatCatchRound.CatcherY + 2, Speed = 300, Kind = DropKind.Treat });
+		round.Update(0.2f, 1);
+		Assert.Equal(1, round.Coins, "treat caught before the moving basket left its path");
+		Assert.Equal(0, round.Drops.Count, "caught drops are removed");
 	}
 
 	[Spec("GAME-04", "GAME-05")]

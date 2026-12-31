@@ -34,7 +34,7 @@ public sealed class App : Behaviour
 	double _saveTimer;
 	float _toastTimer;
 	int _noticeSerial;
-	bool _wasDead;
+	Pet? _reportedDeath;
 
 	public override bool UpdatesWhenPaused => true;
 
@@ -48,11 +48,12 @@ public sealed class App : Behaviour
 			Window.ShowFrameStats = false;
 			Window.SetResizable(true);
 		}
-		if (double.TryParse(Environment.GetEnvironmentVariable("HEARTHLING_TIME_SCALE"), System.Globalization.CultureInfo.InvariantCulture, out double scale) && scale > 0)
-			TimeScale = (float)scale;
+		if (float.TryParse(Environment.GetEnvironmentVariable("HEARTHLING_TIME_SCALE"), System.Globalization.CultureInfo.InvariantCulture, out float scale) &&
+			float.IsFinite(scale) && scale > 0)
+			TimeScale = scale;
 
 		var catalog = Catalog.Load(Resources.ReadText);
-		_store = new SaveStore(SaveStore.DefaultDirectory(Environment.GetEnvironmentVariable("HEARTHLING_SAVE_DIR")));
+		_store = new SaveStore(SaveStore.DefaultDirectory(Environment.GetEnvironmentVariable("HEARTHLING_SAVE_DIR")), catalog);
 		var loaded = _store.Load();
 		GameState state;
 		if (loaded.State is { } saved)
@@ -71,7 +72,7 @@ public sealed class App : Behaviour
 			Sim = new Simulation(catalog, state);
 		}
 		_noticeSerial = state.NoticeSerial;
-		_wasDead = Sim.Pet?.Dead == true;
+		_reportedDeath = Sim.Pet is { Dead: true } dead ? dead : null;
 
 		_chrome = new Ui(World, 400);
 		ScreenUi = new Ui(World, 0);
@@ -84,7 +85,7 @@ public sealed class App : Behaviour
 
 		var daily = Sim.ClaimDaily(DateOnly.FromDateTime(DateTime.Now));
 		if (daily.Ok) ShowToast("Daily allowance " + daily.Message, true);
-		if (!loaded.Message.StartsWith("Welcome") && loaded.Source != LoadSource.New) ShowToast(loaded.Message, false);
+		if (loaded.Source != LoadSource.Save) ShowToast(loaded.Message, false);
 		Show(Sim.Pet is null ? new CreateScreen() : Sim.Pet.Dead ? new MemorialScreen() : new HomeScreen());
 		Save();
 	}
@@ -99,9 +100,9 @@ public sealed class App : Behaviour
 		if (Ui.Pressed(Keys.F10)) { Sim.Advance(Simulation.Day); ShowToast("Debug: one pet day passed", true); }
 #endif
 
-		if (Sim.Pet is { Dead: true } && !_wasDead)
+		if (Sim.Pet is { Dead: true } dead && dead != _reportedDeath)
 		{
-			_wasDead = true;
+			_reportedDeath = dead;
 			Save();
 			Show(new MemorialScreen());
 		}
@@ -208,7 +209,7 @@ public sealed class App : Behaviour
 		state.Memorial = memorial;
 		Sim = new Simulation(Sim.Catalog, state);
 		_noticeSerial = state.NoticeSerial;
-		_wasDead = false;
+		_reportedDeath = null;
 		Save();
 		Show(new CreateScreen());
 	}

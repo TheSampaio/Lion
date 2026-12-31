@@ -5,8 +5,8 @@ Lion MCP server, so any agent with `lion_run` and `lion_game` can repeat them. C
 pixels, and `Hearthling.App` fields are read with `observe.entities` set to
 `{"component": "Hearthling.App", "fields": true}`.
 
-The automation path cannot set environment variables, so the player saves to `%APPDATA%\Hearthling`. Note
-whether that folder exists first. Stop the session, then delete the folder if the run created it.
+Start the MCP server with `HEARTHLING_SAVE_DIR` set to an isolated test directory so each player session
+inherits it and leaves the normal save in `%APPDATA%\Hearthling` untouched.
 
 | Step | Action | Expect | Requirements |
 | --- | --- | --- | --- |
@@ -25,3 +25,15 @@ whether that folder exists first. Stop the session, then delete the folder if th
 | 13 | Tap `F9`, buy a Wool Scarf from the Clothing tab, tap `3`, click WEAR | The scarf draws on the pet's neck. | ITEM-07, UI-06 |
 | 14 | Stop the session. Move `SavedUtc` in `save.json` 3 hours back, then `lion_run` | "While you were away" shows 3 h passed, and the pet clock moved 3 hours on. | TIME-03, UI-07 |
 | 15 | `lion_export`, then run the export with `HEARTHLING_SAVE_DIR` set | The player starts and closes with exit code 0. It writes the save and backup in that folder and leaves `%APPDATA%` untouched. | SAVE-01, SAVE-05, UI-09 |
+
+## Regression checks
+
+- Leave Games open with an eligible pet, then use F9 to drop its energy below 20. Clicking Play should keep
+  the Games screen open and explain why the pet is unavailable.
+- Start Treat Catch with an eligible pet. Move the pointer once to x = 320 and leave it still without holding
+  a mouse button. The basket should reach x = 320.
+- Start a fresh generation from the memorial, then use F10 from Home until the second pet dies. The memorial
+  should open again and list the second generation.
+- Put a valid world in `save.bak` and write JSON with a null Home to `save.json` in the test directory.
+  Starting the player should restore the world, report the backup recovery and keep the valid backup when
+  it writes the repaired save.

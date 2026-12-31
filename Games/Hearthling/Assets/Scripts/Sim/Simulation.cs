@@ -67,12 +67,16 @@ public sealed partial class Simulation
 	public WeatherDef Weather => Catalog.WeatherOf(State.Weather);
 
 	/// <summary>Pet seconds for a real interval (TIME-01).</summary>
-	public static double PetSeconds(double realSeconds, float pace, double scaleOverride) =>
-		Math.Max(0, realSeconds) * pace * Math.Max(0, scaleOverride);
+	public static double PetSeconds(double realSeconds, float pace, double scaleOverride)
+	{
+		double seconds = realSeconds * pace * scaleOverride;
+		return double.IsFinite(seconds) && realSeconds > 0 && pace > 0 && scaleOverride > 0 ? seconds : 0;
+	}
 
 	/// <summary>Advances pet time in steps of at most a minute (TIME-02).</summary>
 	public void Advance(double seconds, bool offline = false)
 	{
+		if (!double.IsFinite(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
 		_offline = offline;
 		try
 		{

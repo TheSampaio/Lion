@@ -73,7 +73,9 @@ public sealed partial class Simulation
 		{
 			var command = pet.Queue[0];
 			pet.Queue.RemoveAt(0);
-			if (TryStartCommand(pet, command)) return;
+			var result = TryStartCommand(pet, command, CommandAvailable(pet, command.Kind, command.ItemId));
+			if (result.Ok) return;
+			Notify("{0}", result.Message);
 		}
 		var offers = Advertise(pet);
 		double top = offers.Max(o => o.Score);
@@ -261,9 +263,21 @@ public sealed partial class Simulation
 		if (pet.Queue.Count >= MaxQueue) return Outcome.Fail("Wait for the queued actions first.");
 		var check = CommandAvailable(pet, kind, itemId);
 		if (!check.Ok) return check;
-		pet.Queue.Add(new Command { Kind = kind, ItemId = itemId });
+		var command = new Command { Kind = kind, ItemId = itemId };
 		// A command interrupts autonomous activity; what was already gained stays gained.
 		if (pet.Current is { Commanded: false, Sleep: false }) pet.Current = null;
+		if (pet.Current is null && pet.Queue.Count == 0)
+		{
+			var result = TryStartCommand(pet, command, check);
+			if (!result.Ok)
+			{
+				ChooseNext(pet);
+				Notify("{0}", result.Message);
+			}
+			State.RngState = _rng.State;
+			return result;
+		}
+		pet.Queue.Add(command);
 		if (pet.Current is null) ChooseNext(pet);
 		State.RngState = _rng.State;
 		return Outcome.Done(check.Message);
@@ -277,7 +291,7 @@ public sealed partial class Simulation
 			CommandKind.Feed when item is not { Category: ItemCategory.Food or ItemCategory.Snack } => Outcome.Fail("Choose a food."),
 			CommandKind.Drink when item is not { Category: ItemCategory.Drink } => Outcome.Fail("Choose a drink."),
 			CommandKind.Bathe when item is not { Category: ItemCategory.Hygiene } => Outcome.Fail("A bath needs soap or shampoo."),
-			CommandKind.Play when item is not null && item.Category != ItemCategory.Toy => Outcome.Fail("That is not a toy."),
+			CommandKind.Play when itemId is not null && item is not { Category: ItemCategory.Toy } => Outcome.Fail("That is not a toy."),
 			CommandKind.Play when item is not null && !Home.Owned.Contains(item.Id) => Outcome.Fail($"You do not own a {item.Name}."),
 			CommandKind.Feed or CommandKind.Drink or CommandKind.Bathe when Home.Count(itemId!) <= 0 => Outcome.Fail($"You have no {item!.Name}."),
 			_ => Outcome.Done(kind switch
@@ -316,15 +330,14 @@ public sealed partial class Simulation
 		return (Math.Min(1, chance), reason);
 	}
 
-	bool TryStartCommand(Pet pet, Command command)
+	Outcome TryStartCommand(Pet pet, Command command, Outcome check)
 	{
-		if (!CommandAvailable(pet, command.Kind, command.ItemId).Ok) return false;
+		if (!check.Ok) return check;
 		var (chance, reason) = RefusalOdds(pet, command);
 		if (_rng.Chance(chance))
 		{
 			State.Stats.Refusals++;
-			Notify(reason);
-			return false;
+			return Outcome.Fail(reason);
 		}
 		var item = command.ItemId is null ? null : Catalog.Item(command.ItemId);
 		switch (command.Kind)
@@ -356,7 +369,7 @@ public sealed partial class Simulation
 				}
 				break;
 		}
-		return true;
+		return check;
 	}
 
 	/// <summary>Puts the pet to bed, or on the floor without a bed.</summary>

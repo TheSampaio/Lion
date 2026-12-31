@@ -7,8 +7,8 @@ Source data: `Items.json`, `Houses.json`, `Balance.json`. Code: `Sim/Simulation.
 | --- | --- |
 | ECON-01 | A new game shall start with `Balance.startingCoins` (150) coins. |
 | ECON-02 | When the player buys an item, coins shall drop by its price and the item shall be added to the inventory. If coins are short, the wallet is in debt, or a unique item (house, furniture, clothing) is already owned, then the purchase shall be rejected with a reason. |
-| ECON-03 | Selling shall return floor(40% of the price) and remove one unit. Starter items, placed furniture, the active house and equipped clothing shall not be sold. |
-| ECON-04 | On the first session of each local calendar day, the player shall receive 30 coins. On the 7th consecutive day they also get a 50-coin bonus, and the streak resets. A missed day resets the streak to 1. |
+| ECON-03 | Selling shall remove one unit and return floor(40% of its price per unit). For consumable packs, the pack price is divided by the number of uses. Starter items, placed furniture, the active house and equipped clothing shall not be sold. |
+| ECON-04 | On the first session of each local calendar day after the last claimed date, the player shall receive 30 coins. On the 7th consecutive day they also get a 50-coin bonus, and the streak resets. A missed day resets the streak to 1. |
 | ECON-05 | Work shall be allowed for an Adult or Elder that is not ill, has energy 40 or more, and has not worked this pet day. A shift lasts 2 pet hours, pays 60 coins when it ends, and drops fun at 1.5 times the awake rate. |
 | ECON-06 | While coins are negative, income shall repay the debt first. |
 | ITEM-01 | Items shall belong to one category: Food, Snack, Drink, Medicine, Hygiene, Toy, Furniture, House or Clothing. |

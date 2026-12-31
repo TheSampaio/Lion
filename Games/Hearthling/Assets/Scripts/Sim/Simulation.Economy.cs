@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Hearthling.Sim;
 
 public sealed partial class Simulation
@@ -52,7 +54,8 @@ public sealed partial class Simulation
 			Home.Durability.Remove(id);
 		}
 		else if (!TakeUnit(id)) return Outcome.Fail("You have none to sell.");
-		int value = (int)Math.Floor(PriceOf(id) * B.SellRatio);
+		int unitsPerPurchase = item is { Unique: false } ? item.Uses : 1;
+		int value = (int)Math.Floor(PriceOf(id) * B.SellRatio / unitsPerPurchase);
 		State.Coins += value;
 		return Outcome.Done($"Sold {NameOf(id)} for {value} coins.");
 	}
@@ -60,11 +63,11 @@ public sealed partial class Simulation
 	/// <summary>Pays the allowance on the first session of a local calendar day (ECON-04).</summary>
 	public Outcome ClaimDaily(DateOnly today)
 	{
-		string key = today.ToString("yyyy-MM-dd");
-		if (State.LastDaily == key) return Outcome.Fail("Already claimed today.");
-		bool consecutive = State.LastDaily is { } last && DateOnly.TryParse(last, out var previous) && previous.AddDays(1) == today;
+		bool hasPrevious = DateOnly.TryParseExact(State.LastDaily, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var previous);
+		if (hasPrevious && today <= previous) return Outcome.Fail("Already claimed for this date.");
+		bool consecutive = hasPrevious && today.DayNumber - previous.DayNumber == 1;
 		State.Streak = consecutive ? State.Streak + 1 : 1;
-		State.LastDaily = key;
+		State.LastDaily = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 		int paid = B.DailyAllowance;
 		if (State.Streak >= B.StreakDays)
 		{
@@ -79,6 +82,7 @@ public sealed partial class Simulation
 	public Outcome CanWork()
 	{
 		if (LivingPet() is not { } pet) return NoPet();
+		if (pet.Collapsed) return Outcome.Fail($"{pet.Name} needs emergency care.");
 		if (pet.Stage < LifeStage.Adult) return Outcome.Fail("Only adults can work.");
 		if (pet.Away) return Outcome.Fail($"{pet.Name} is already at work.");
 		if (pet.Illness is not null) return Outcome.Fail($"{pet.Name} is too ill to work.");
@@ -106,6 +110,7 @@ public sealed partial class Simulation
 	public Outcome CanPlayMinigame()
 	{
 		if (LivingPet() is not { } pet) return NoPet();
+		if (pet.Collapsed) return Outcome.Fail($"{pet.Name} needs emergency care.");
 		if (pet.Stage < LifeStage.Child) return Outcome.Fail($"{pet.Name} is too young for games.");
 		if (pet.Away) return Outcome.Fail($"{pet.Name} is at work.");
 		if (pet.Asleep) return Outcome.Fail($"{pet.Name} is asleep.");
@@ -156,6 +161,8 @@ public sealed partial class Simulation
 	/// <summary>Moves food into the bowl, preferring the given food, then foods the pet likes.</summary>
 	public Outcome FillBowl(string? foodId = null)
 	{
+		if (foodId is not null && Catalog.FindItem(foodId) is not { Category: ItemCategory.Food })
+			return Outcome.Fail("Choose a food for the bowl.");
 		if (BowlCapacity == 0) return Outcome.Fail("Place a bowl first.");
 		int added = 0;
 		while (Home.Bowl.Count < BowlCapacity)
