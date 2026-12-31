@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "media": {
+    "cover": { "src": "Docs/media/cover.webp", "alt": "Lion Engine console log next to the Brickout sample game running on OpenGL" }
+  }
+}
