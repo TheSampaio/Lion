@@ -195,6 +195,6 @@ public sealed class WardrobeScreen : Screen
 	public override void Tick(float dt)
 	{
 		var pet = Sim.Pet!;
-		_pet.Update(dt, Sim.Catalog, pet, pet.Asleep, pet.Illness is not null, pet.Stage == LifeStage.Egg ? 0 : 1.4f);
+		_pet.Update(dt, Sim.Catalog, pet, pet.Stage == LifeStage.Egg ? 0 : 1.4f);
 	}
 }

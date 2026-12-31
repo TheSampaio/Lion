@@ -13,6 +13,7 @@ Build/
 
 # Editor state: UI layout, shortcuts and saved dock layouts, generated at runtime.
 Data/
+!/Games/Hearthling/Assets/Data/
 
 .vs/
 .vscode/

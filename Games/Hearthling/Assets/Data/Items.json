@@ -1,0 +1,50 @@
+[
+  { "id": "kibble", "name": "Kibble", "category": "Food", "price": 8, "hunger": 35, "weight": 0.011 },
+  { "id": "veggie_bowl", "name": "Veggie Bowl", "category": "Food", "price": 12, "hunger": 40, "weight": 0.011 },
+  { "id": "fish_fillet", "name": "Fish Fillet", "category": "Food", "price": 18, "hunger": 50, "weight": 0.016 },
+  { "id": "gourmet_feast", "name": "Gourmet Feast", "category": "Food", "price": 30, "hunger": 70, "fun": 5, "weight": 0.022 },
+  { "id": "cookie", "name": "Cookie", "category": "Snack", "price": 5, "hunger": 12, "fun": 5, "weight": 0.012 },
+  { "id": "honey_drop", "name": "Honey Drop", "category": "Snack", "price": 6, "hunger": 10, "energy": 5, "weight": 0.01 },
+
+  { "id": "spring_water", "name": "Spring Water", "category": "Drink", "price": 3, "thirst": 40 },
+  { "id": "berry_fizz", "name": "Berry Fizz", "category": "Drink", "price": 7, "thirst": 35, "energy": 10, "fun": 5 },
+  { "id": "warm_milk", "name": "Warm Milk", "category": "Drink", "price": 6, "thirst": 30, "comfort": 10, "hunger": 5 },
+
+  { "id": "cough_syrup", "name": "Cough Syrup", "category": "Medicine", "price": 45, "cures": "sniffles" },
+  { "id": "tummy_tonic", "name": "Tummy Tonic", "category": "Medicine", "price": 50, "cures": "tummy_bug" },
+  { "id": "fever_reducer", "name": "Fever Reducer", "category": "Medicine", "price": 90, "cures": "fever" },
+  { "id": "bandage", "name": "Bandage", "category": "Medicine", "price": 35, "cures": "sprain" },
+  { "id": "mood_tea", "name": "Mood Tea", "category": "Medicine", "price": 30, "cures": "gloom", "comfort": 5 },
+
+  { "id": "soap", "name": "Soap", "category": "Hygiene", "price": 10, "uses": 3, "starterUnits": 3 },
+  { "id": "flea_shampoo", "name": "Flea Shampoo", "category": "Hygiene", "price": 40, "cures": "flea_itch" },
+
+  { "id": "yarn_ball", "name": "Yarn Ball", "category": "Toy", "price": 25, "fun": 30, "durability": 12 },
+  { "id": "squeaky_duck", "name": "Squeaky Duck", "category": "Toy", "price": 40, "fun": 35, "social": 5, "durability": 20 },
+  { "id": "bouncy_ring", "name": "Bouncy Ring", "category": "Toy", "price": 60, "fun": 40, "energy": -4, "durability": 25 },
+  { "id": "puzzle_cube", "name": "Puzzle Cube", "category": "Toy", "price": 90, "fun": 45, "durability": 40 },
+
+  { "id": "straw_bed", "name": "Straw Bed", "category": "Furniture", "role": "Bed", "price": 0, "starter": true, "restQuality": 0.85 },
+  { "id": "cushion_bed", "name": "Cushion Bed", "category": "Furniture", "role": "Bed", "price": 150, "restQuality": 1.0, "comfort": 6 },
+  { "id": "cloud_bed", "name": "Cloud Bed", "category": "Furniture", "role": "Bed", "price": 600, "restQuality": 1.25, "comfort": 12 },
+  { "id": "basic_bowl", "name": "Basic Bowl", "category": "Furniture", "role": "Bowl", "price": 0, "starter": true, "capacity": 3 },
+  { "id": "auto_feeder", "name": "Auto Feeder", "category": "Furniture", "role": "Bowl", "price": 350, "capacity": 8 },
+  { "id": "water_bowl", "name": "Water Bowl", "category": "Furniture", "role": "Water", "price": 0, "starter": true, "capacity": 4 },
+  { "id": "fountain", "name": "Fountain", "category": "Furniture", "role": "Water", "price": 300, "capacity": 14 },
+  { "id": "litter_tray", "name": "Litter Tray", "category": "Furniture", "role": "Litter", "price": 0, "starter": true },
+  { "id": "heater", "name": "Heater", "category": "Furniture", "role": "Decor", "price": 220, "comfort": 4, "tag": "warm" },
+  { "id": "fan", "name": "Fan", "category": "Furniture", "role": "Decor", "price": 180, "comfort": 2, "tag": "heat" },
+  { "id": "rug", "name": "Rug", "category": "Furniture", "role": "Decor", "price": 120, "comfort": 6 },
+  { "id": "plant", "name": "Plant", "category": "Furniture", "role": "Decor", "price": 80, "comfort": 4 },
+
+  { "id": "wool_scarf", "name": "Wool Scarf", "category": "Clothing", "slot": "Neck", "price": 60, "comfort": 2, "tag": "warm" },
+  { "id": "bow_tie", "name": "Bow Tie", "category": "Clothing", "slot": "Neck", "price": 40 },
+  { "id": "bell_collar", "name": "Bell Collar", "category": "Clothing", "slot": "Neck", "price": 55 },
+  { "id": "rain_coat", "name": "Rain Coat", "category": "Clothing", "slot": "Body", "price": 90, "tag": "rain" },
+  { "id": "knit_sweater", "name": "Knit Sweater", "category": "Clothing", "slot": "Body", "price": 120, "comfort": 3, "tag": "warm" },
+  { "id": "tiny_backpack", "name": "Tiny Backpack", "category": "Clothing", "slot": "Body", "price": 110 },
+  { "id": "sun_hat", "name": "Sun Hat", "category": "Clothing", "slot": "Head", "price": 50, "tag": "heat" },
+  { "id": "party_hat", "name": "Party Hat", "category": "Clothing", "slot": "Head", "price": 30 },
+  { "id": "flower_crown", "name": "Flower Crown", "category": "Clothing", "slot": "Head", "price": 45, "comfort": 1 },
+  { "id": "star_glasses", "name": "Star Glasses", "category": "Clothing", "slot": "Face", "price": 70 }
+]

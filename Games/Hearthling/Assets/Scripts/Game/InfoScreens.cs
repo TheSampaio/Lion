@@ -30,8 +30,8 @@ public sealed class VetScreen : Screen
 		var pet = Sim.Pet!;
 		_state.Set(pet.Collapsed ? $"{pet.Name} has collapsed!" : $"{pet.Name}: {Sim.IllnessLabel(pet)}");
 		_state.Color(pet.Collapsed ? Palette.Bad : pet.Illness is null ? Palette.Good : Palette.Warn);
-		_health.Set(pet.Health / 100);
-		_severity.Set((pet.Illness?.Severity ?? 0) / 100, Palette.Bad);
+		_health.Set(pet.Health / 100, dt);
+		_severity.Set((pet.Illness?.Severity ?? 0) / 100, dt, Palette.Bad);
 		_vaccine.Set(Sim.State.Time < pet.VaccineUntil ? $"Vaccinated for {(pet.VaccineUntil - Sim.State.Time) / Simulation.Day:0.0} more days" : "Not vaccinated");
 		_emergency.Text.Set(Sim.EmergencyIsFree ? "EMERGENCY CARE  FREE ONCE" : $"EMERGENCY CARE  {Sim.Catalog.Balance.EmergencyCost}");
 		_emergency.Enabled = pet.Collapsed || pet.Health < 20;
@@ -112,6 +112,7 @@ public sealed class MemorialScreen : Screen
 	{
 		var pet = Sim.Pet;
 		bool alive = pet is { Dead: false };
+		Ui.Image(Art.Scene(Backdrop.Orchard), 0, 0, 1280, 660, -20, new System.Numerics.Vector3(0.42f, 0.36f, 0.46f));
 		if (alive) NavBar();
 		Title("Memorial garden", 290);
 		if (pet is { Dead: true })

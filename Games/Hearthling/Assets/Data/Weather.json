@@ -1,0 +1,7 @@
+[
+  { "id": "mild", "name": "Mild", "weight": 4, "comfort": 0, "needs": {} },
+  { "id": "sunny", "name": "Sunny", "weight": 3, "comfort": 5, "needs": { "fun": 0.9 } },
+  { "id": "rainy", "name": "Rainy", "weight": 2, "comfort": -5, "needs": { "fun": 1.2 }, "tag": "rain" },
+  { "id": "cold", "name": "Cold", "weight": 2, "comfort": -20, "needs": { "energy": 1.1 }, "tag": "warm", "cause": "Cold" },
+  { "id": "hot", "name": "Hot", "weight": 2, "comfort": -10, "needs": { "thirst": 1.3 }, "tag": "heat" }
+]

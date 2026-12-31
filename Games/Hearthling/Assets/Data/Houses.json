@@ -1,0 +1,6 @@
+[
+  { "id": "cardboard_box", "name": "Cardboard Box", "price": 0, "slots": 2, "comfort": 35, "starter": true },
+  { "id": "wooden_hut", "name": "Wooden Hut", "price": 800, "slots": 4, "comfort": 50 },
+  { "id": "cottage", "name": "Cottage", "price": 2500, "slots": 6, "comfort": 65 },
+  { "id": "manor", "name": "Manor", "price": 6000, "slots": 8, "comfort": 80 }
+]

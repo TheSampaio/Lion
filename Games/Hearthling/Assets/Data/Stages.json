@@ -1,0 +1,8 @@
+[
+  { "id": "Egg", "needs": {}, "diseaseRisk": 0, "moodletScale": 1, "scale": 0.7 },
+  { "id": "Baby", "needs": { "hunger": 1.3, "social": 1.3, "energy": 1.2 }, "diseaseRisk": 1.2, "moodletScale": 1, "scale": 0.55 },
+  { "id": "Child", "needs": { "fun": 1.1 }, "diseaseRisk": 1, "moodletScale": 1, "scale": 0.75 },
+  { "id": "Teen", "needs": {}, "diseaseRisk": 1, "moodletScale": 1.2, "scale": 0.9 },
+  { "id": "Adult", "needs": {}, "diseaseRisk": 1, "moodletScale": 1, "scale": 1 },
+  { "id": "Elder", "needs": { "energy": 1.2 }, "diseaseRisk": 1.5, "moodletScale": 0.8, "scale": 0.95 }
+]

@@ -1,15 +1,13 @@
-using System.Numerics;
+﻿using System.Numerics;
 using Hearthling.Sim;
 using Lion.Engine;
 
 namespace Hearthling;
 
-/// <summary>
-/// The placeholder pet, built from circles and boxes (UI-06). It rebuilds only when its look changes and
-/// otherwise moves, bobs, blinks and tints the shapes it has. Final art replaces this class alone.
-/// </summary>
+/// <summary>Renders the current pose and blends motion between simulation activities.</summary>
 public sealed class PetView
 {
+
 	public static readonly Vector3[] Coats =
 	[
 		new(0.96f, 0.80f, 0.55f), new(0.85f, 0.85f, 0.90f), new(0.55f, 0.40f, 0.30f), new(0.98f, 0.62f, 0.70f),
@@ -27,11 +25,14 @@ public sealed class PetView
 
 	readonly Scene _scene;
 	readonly int _order;
-	Entity _root;
-	readonly List<(SpriteRenderer Sprite, Vector3 Color)> _body = [];
-	readonly List<Entity> _openEyes = [], _closedEyes = [];
-	string _key = "";
-	float _time, _x, _blink = 3;
+	readonly (string Slot, string Id)[] _worn = new (string, string)[4];
+	Entity _root, _motion;
+	SpriteRenderer _pet = null!, _eyes = null!;
+	string _species = "";
+	int _frame = -1, _pattern = -1;
+	bool _egg;
+	float _time, _x, _scale, _energy, _blink = 3;
+	Vector3 _coat;
 	public float TargetX;
 	public float BaseY = -150;
 
@@ -41,154 +42,161 @@ public sealed class PetView
 		_order = order;
 	}
 
-	public float X => _x;
-
 	public void Destroy()
 	{
 		if (_root.IsValid) _root.Destroy();
 		_root = default;
-		_key = "";
-		_body.Clear();
-		_openEyes.Clear();
-		_closedEyes.Clear();
 	}
 
-	/// <summary>Draws a pet, or a preview of one at creation, at a fixed spot.</summary>
-	public void Update(float dt, Catalog catalog, Pet pet, bool asleep, bool ill, float scaleOverride = 0)
+	public void Update(float dt, Catalog catalog, Pet pet, float scaleOverride = 0)
 	{
-		string equipped = string.Join(",", pet.Equipped.OrderBy(e => e.Key).Select(e => e.Value));
-		string key = $"{pet.Species}|{pet.Stage}|{pet.Form}|{pet.Look.Coat}|{pet.Look.Pattern}|{pet.Look.Eyes}|{pet.Look.Build}|{equipped}|{scaleOverride}";
-		if (key != _key || !_root.IsValid)
+		bool egg = pet.Stage == LifeStage.Egg;
+		float build = pet.Look.Build switch { 0 => 0.85f, 2 => 1.15f, _ => 1f };
+		float size = (scaleOverride > 0 ? scaleOverride : catalog.Stage(pet.Stage).Scale) * build;
+		if (!_root.IsValid)
+		{
+			_x = TargetX;
+			_scale = size;
+		}
+		var coat = Coats[pet.Look.Coat % Coats.Length];
+		if (!_root.IsValid || _species != pet.Species || _egg != egg || _pattern != pet.Look.Pattern ||
+			_coat != coat || !Wearing(pet))
 		{
 			Destroy();
-			_key = key;
-			Build(catalog, pet, scaleOverride);
+			Build(pet, egg, coat);
 		}
+
 		_time += dt;
-		_x += Math.Clamp(TargetX - _x, -140 * dt, 140 * dt);
-		float bob = asleep ? MathF.Sin(_time * 1.2f) * 2 : MathF.Abs(MathF.Sin(_time * 3)) * 6;
-		_root.Transform.Position = new Vector2(_x, BaseY + bob);
+		float distance = TargetX - _x;
+		float travel = Math.Clamp(distance * Art.Blend(5, dt), -170 * dt, 170 * dt);
+		_x += travel;
+		_root.SetVisible(!pet.Away);
+		_root.Transform.Position = new(_x, BaseY);
+		_scale = float.Lerp(_scale, size, Art.Blend(9, dt));
+		_root.Transform.Scale = new(_scale, _scale);
+
+		string? id = pet.Current?.Id;
+		bool resting = pet.Collapsed || (pet.Asleep && MathF.Abs(distance) < 8);
+		bool eating = id is "eat" or "feed" or "raid_snacks";
+		bool cheerful = id is "pet" or "play_toy" or "play_together" or "bathe";
+		float energy = resting ? 0 : cheerful ? 1 : Math.Clamp(MathF.Abs(distance) / 30, 0.12f, 0.72f);
+		_energy = float.Lerp(_energy, energy, Art.Blend(8, dt));
+		float stride = MathF.Sin(_time * 6);
+		float breath = MathF.Sin(_time * (egg ? 2.0f : 2.7f));
+		_motion.Transform.Position = new(0, _energy * 13 * stride * stride);
+		float stretch = breath * 0.025f + _energy * stride * 0.035f;
+		_motion.Transform.Scale = new(1 - stretch, 1 + stretch);
 
 		_blink -= dt;
-		bool closed = asleep || _blink < 0.12f;
-		if (_blink < 0) _blink = 2.5f + (_time * 7.3f % 2);
-		foreach (var e in _openEyes) e.SetVisible(!closed);
-		foreach (var e in _closedEyes) e.SetVisible(closed);
-		var tint = ill ? new Vector3(0.75f, 0.95f, 0.75f) : Vector3.One;
-		foreach (var (sprite, color) in _body) sprite.SetColor(color * tint);
+		if (_blink < 0) _blink = 2.7f + _time * 0.53f % 2;
+		int frame = resting || _blink < 0.13f ? 1 : eating ? 3 : cheerful ? 2 : 0;
+		if (!egg && frame != _frame)
+		{
+			Art.Pet(_species, frame).Apply(_pet, new(190));
+			Art.Pet(_species, frame + 4).Apply(_eyes, new(190));
+			_frame = frame;
+		}
+
+		var color = egg ? Vector3.Lerp(Vector3.One, coat, 0.4f) : coat;
+		if (pet.Form == Form.Radiant) color = Vector3.Min(Vector3.One, color * 1.15f);
+		if (pet.Form == Form.Scruffy) color *= 0.78f;
+		if (pet.Illness is not null) color *= new Vector3(0.8f, 0.98f, 0.85f);
+		_pet.SetColor(color);
+		if (!egg) _eyes.SetColor(EyeColors[pet.Look.Eyes % EyeColors.Length]);
 	}
 
-	void Build(Catalog catalog, Pet pet, float scaleOverride)
+	bool Wearing(Pet pet)
+	{
+		if (_egg) return true;
+		int count = 0;
+		foreach (var (slot, id) in _worn)
+		{
+			if (slot is null) break;
+			if (pet.Equipped.GetValueOrDefault(slot) != id) return false;
+			count++;
+		}
+		return count == pet.Equipped.Count;
+	}
+
+	void Build(Pet pet, bool egg, Vector3 coat)
 	{
 		_root = _scene.CreateEntity("Pet");
-		_root.Transform.Position = new Vector2(_x, BaseY);
-		var stage = catalog.Stage(pet.Stage);
-		float build = pet.Look.Build switch { 0 => 0.85f, 2 => 1.15f, _ => 1f };
-		float s = (scaleOverride > 0 ? scaleOverride : stage.Scale) * build;
-		var coat = Coats[pet.Look.Coat % Coats.Length];
-		if (pet.Form == Form.Radiant) coat = Vector3.Min(Vector3.One, coat * 1.12f);
-		if (pet.Form == Form.Scruffy) coat *= 0.78f;
-		var dark = coat * 0.65f;
-		var light = Vector3.Min(Vector3.One, coat * 1.18f + new Vector3(0.08f));
+		_motion = _scene.CreateEntity("Pet motion");
+		_motion.SetParent(_root, keepWorldTransform: false);
+		_coat = coat;
+		_species = pet.Species;
+		_pattern = pet.Look.Pattern;
+		_egg = egg;
+		_frame = -1;
+		Array.Clear(_worn);
 
-		Shape("Shadow", 0, -62 * s, 120 * s, 22 * s, new Vector3(0.05f, 0.05f, 0.08f), -3, circle: true, tinted: false);
-		if (pet.Stage == LifeStage.Egg)
+		Sprite(_root, "Shadow", 0, 0, 130, 18, -2, new(0.26f, 0.20f, 0.24f), "Art/Circle.png");
+		if (egg)
 		{
-			Shape("Egg", 0, 0, 96 * s, 120 * s, new Vector3(0.97f, 0.94f, 0.86f), 0, true);
-			Shape("EggSpot", -18 * s, 18 * s, 22 * s, 22 * s, coat, 1, true);
-			Shape("EggSpot", 22 * s, -14 * s, 28 * s, 28 * s, coat, 1, true);
-			Shape("EggSpot", 4 * s, 40 * s, 14 * s, 14 * s, coat, 1, true);
+			var cell = Art.Hud(Icon.Egg);
+			_pet = Sprite(_motion, "Egg", 0, 57, 130, 130, 0, Vector3.One, cell.Path);
+			cell.Apply(_pet, new(130));
 			return;
 		}
 
-		var species = catalog.SpeciesOf(pet.Species);
-		switch (species.Tail)
-		{
-			case "wing":
-				Shape("Wing", -70 * s, 20 * s, 80 * s, 110 * s, light, -2, true);
-				Shape("Wing", 70 * s, 20 * s, 80 * s, 110 * s, light, -2, true);
-				break;
-			case "spade":
-				Shape("Tail", 66 * s, -30 * s, 50 * s, 10 * s, dark, -2);
-				Shape("TailTip", 92 * s, -30 * s, 18 * s, 18 * s, dark, -2, rotation: 45);
-				break;
-			case "curl":
-				Shape("Tail", 62 * s, -20 * s, 22 * s, 22 * s, dark, -2, true);
-				break;
-			default:
-				Shape("Tail", 58 * s, -34 * s, 34 * s, 34 * s, light, -2, true);
-				break;
-		}
-		switch (species.Ears)
-		{
-			case "long":
-				Shape("Ear", -24 * s, 82 * s, 22 * s, 70 * s, coat, -1, true);
-				Shape("Ear", 24 * s, 82 * s, 22 * s, 70 * s, coat, -1, true);
-				break;
-			case "flop":
-				Shape("Ear", -52 * s, 30 * s, 28 * s, 44 * s, dark, 2, true);
-				Shape("Ear", 52 * s, 30 * s, 28 * s, 44 * s, dark, 2, true);
-				break;
-			case "antenna":
-				Shape("Stalk", -16 * s, 70 * s, 4 * s, 40 * s, dark, -1);
-				Shape("Stalk", 16 * s, 70 * s, 4 * s, 40 * s, dark, -1);
-				Shape("Tip", -16 * s, 92 * s, 12 * s, 12 * s, Palette.Warn, -1, true);
-				Shape("Tip", 16 * s, 92 * s, 12 * s, 12 * s, Palette.Warn, -1, true);
-				break;
-			case "horn":
-				Shape("Horn", -24 * s, 56 * s, 16 * s, 16 * s, light, -1, rotation: 45);
-				Shape("Horn", 24 * s, 56 * s, 16 * s, 16 * s, light, -1, rotation: 45);
-				break;
-			default:
-				Shape("Ear", -36 * s, 48 * s, 32 * s, 32 * s, coat, -1, true);
-				Shape("Ear", 36 * s, 48 * s, 32 * s, 32 * s, coat, -1, true);
-				break;
-		}
-		Shape("Body", 0, 0, 120 * s, 112 * s, coat, 0, true);
-		Shape("Belly", 0, -18 * s, 70 * s, 56 * s, light, 1, true);
-		switch (pet.Look.Pattern)
-		{
-			case 1:
-				Shape("Spot", -34 * s, 18 * s, 18 * s, 18 * s, dark, 1, true);
-				Shape("Spot", 38 * s, 8 * s, 14 * s, 14 * s, dark, 1, true);
-				Shape("Spot", 26 * s, -30 * s, 12 * s, 12 * s, dark, 2, true);
-				break;
-			case 2:
-				for (int i = -1; i <= 1; i++) Shape("Stripe", i * 28 * s, 40 * s, 8 * s, 22 * s, dark, 1);
-				break;
-			case 3:
-				Shape("Patch", -30 * s, 22 * s, 40 * s, 34 * s, light, 1, true);
-				break;
-		}
+		var sheet = Art.Pet(_species, 0);
+		_pet = Sprite(_motion, "Coat", 0, 74, 190, 190, 0, coat, sheet.Path);
+		_eyes = Sprite(_motion, "Eyes", 0, 74, 190, 190, 2, Vector3.One, sheet.Path);
+		var anchors = Art.Anchors(_species);
+		DrawMarkings(anchors, coat);
 
-		var eye = EyeColors[pet.Look.Eyes % EyeColors.Length];
-		foreach (float side in new[] { -1f, 1f })
-		{
-			_openEyes.Add(Shape("Eye", side * 22 * s, 14 * s, 22 * s, 24 * s, Vector3.One, 3, true, tinted: false).Entity);
-			_openEyes.Add(Shape("Pupil", side * 22 * s, 12 * s, 11 * s, 13 * s, eye, 4, true, tinted: false).Entity);
-			_closedEyes.Add(Shape("Lid", side * 22 * s, 12 * s, 20 * s, 3 * s, new Vector3(0.1f), 4, tinted: false).Entity);
-		}
-		Shape("Mouth", 0, -6 * s, 14 * s, 3 * s, new Vector3(0.25f, 0.1f, 0.1f), 4, tinted: false);
-
+		int index = 0;
 		foreach (var (slot, id) in pet.Equipped)
 		{
-			var color = ItemColor(id);
-			switch (slot)
-			{
-				case "Head":
-					Shape("Hat", 0, 60 * s, 70 * s, 18 * s, color, 6, tinted: false);
-					Shape("HatTop", 0, 76 * s, 40 * s, 26 * s, color, 6, tinted: false);
-					break;
-				case "Face":
-					Shape("Glasses", 0, 13 * s, 70 * s, 8 * s, color, 6, tinted: false);
-					break;
-				case "Neck":
-					Shape("Collar", 0, -20 * s, 76 * s, 10 * s, color, 6, tinted: false);
-					break;
-				case "Body":
-					Shape("Garment", 0, -36 * s, 104 * s, 34 * s, color, 5, tinted: false);
-					break;
-			}
+			DrawAccessory(slot, id, anchors);
+			if (index < _worn.Length) _worn[index++] = (slot, id);
+		}
+	}
+
+	void DrawMarkings(PetAnchors anchors, Vector3 coat)
+	{
+		var dark = coat * 0.69f;
+		const string circle = "Art/Circle.png";
+		switch (_pattern)
+		{
+			case 1:
+				Sprite(_motion, "Spot", anchors.FaceX - 10, anchors.BrowY, 8, 7, 1, dark, circle);
+				Sprite(_motion, "Spot", anchors.FaceX + 2, anchors.BrowY + 5, 5, 5, 1, dark, circle);
+				Sprite(_motion, "Spot", anchors.FaceX + 10, anchors.BrowY - 2, 6, 5, 1, dark, circle);
+				break;
+			case 2:
+				for (int i = -1; i <= 1; i++)
+					Sprite(_motion, "Stripe", anchors.FaceX + i * 10, anchors.BrowY, 5, 11 - Math.Abs(i) * 3, 1, dark, circle)
+						.Entity.Transform.Rotation = -16 * i;
+				break;
+			case 3:
+				Sprite(_motion, "Patch", anchors.FaceX - 11, anchors.BrowY, 23, 13, 1, dark, circle)
+					.Entity.Transform.Rotation = 15;
+				break;
+		}
+	}
+
+	void DrawAccessory(string slot, string id, PetAnchors anchors)
+	{
+		var color = ItemColor(id);
+		const string circle = "Art/Circle.png";
+		float x = anchors.FaceX;
+		switch (slot)
+		{
+			case "Head":
+				Sprite(_motion, "Hat brim", x, anchors.BrowY + 15, 58, 9, 6, color * 0.8f, circle);
+				Sprite(_motion, "Hat", x, anchors.BrowY + 22, 42, 23, 6, color, circle);
+				break;
+			case "Face":
+				Sprite(_motion, "Glasses", x, anchors.EyeY, anchors.EyeWidth, 4, 6, color, circle);
+				break;
+			case "Neck":
+				Sprite(_motion, "Collar", x, anchors.NeckY, 57, 10, 6, color, circle);
+				Sprite(_motion, "Tag", x, anchors.NeckY - 6, 10, 10, 7, Palette.Warn, circle);
+				break;
+			case "Body":
+				Sprite(_motion, "Garment", x, anchors.NeckY - 15, 68, 25, 5, color, circle);
+				break;
 		}
 	}
 
@@ -199,20 +207,17 @@ public sealed class PetView
 		return new Vector3(0.35f + (hash & 0xFF) / 400f, 0.35f + ((hash >> 8) & 0xFF) / 400f, 0.35f + ((hash >> 16) & 0xFF) / 400f);
 	}
 
-	(SpriteRenderer Sprite, Entity Entity) Shape(string name, float x, float y, float w, float h, Vector3 color, int order, bool circle = false, bool tinted = true, float rotation = 0)
+	SpriteRenderer Sprite(Entity parent, string name, float x, float y, float w, float h, int order, Vector3 color, string texture)
 	{
 		var entity = _scene.CreateEntity(name);
-		entity.SetParent(_root, keepWorldTransform: false);
-		entity.Transform.Position = new Vector2(x, y);
-		if (rotation != 0) entity.Transform.Rotation = rotation;
-		var sprite = entity.AddComponent<SpriteRenderer>(r =>
+		entity.SetParent(parent, keepWorldTransform: false);
+		entity.Transform.Position = new(x, y);
+		return entity.AddComponent<SpriteRenderer>(sprite =>
 		{
-			r.Texture = TextureAsset.FromPath(circle ? "Art/Circle.png" : "Art/Pixel.png");
-			r.SetRegion(Vector2.Zero, Vector2.One, new Vector2(w, h));
-			r.Order = _order + order;
-			r.SetColor(color);
+			sprite.Texture = TextureAsset.FromPath(texture);
+			sprite.SetRegion(Vector2.Zero, Vector2.One, new(w, h));
+			sprite.Order = _order + order;
+			sprite.SetColor(color);
 		});
-		if (tinted) _body.Add((sprite, color));
-		return (sprite, entity);
 	}
 }

@@ -1,0 +1,14 @@
+[
+  { "id": "sniffles", "name": "Sniffles", "baseWeight": 1, "causes": ["Cold", "Tired"], "growthPerHour": 2, "recoveryPerHour": 4, "recovery": "sleep",
+    "needs": { "energy": 1.3 }, "comfort": -5, "cure": "cough_syrup", "escalatesTo": "fever" },
+  { "id": "tummy_bug", "name": "Tummy Bug", "baseWeight": 1, "causes": ["Mess", "Overeat", "Hunger"], "growthPerHour": 3,
+    "needs": { "hunger": 0.5, "bladder": 1.8 }, "comfort": -10, "cure": "tummy_tonic" },
+  { "id": "flea_itch", "name": "Flea Itch", "baseWeight": 1, "causes": ["Hygiene"], "growthPerHour": 1.5,
+    "needs": { "hygiene": 1.5 }, "comfort": -20, "cure": "flea_shampoo" },
+  { "id": "fever", "name": "Fever", "baseWeight": 0, "causes": [], "growthPerHour": 3,
+    "needs": { "energy": 1.6, "thirst": 1.5 }, "comfort": -15, "cure": "fever_reducer" },
+  { "id": "sprain", "name": "Sprain", "baseWeight": 0, "causes": [], "growthPerHour": 1,
+    "needs": {}, "comfort": -10, "cure": "bandage", "blocksPlay": true },
+  { "id": "gloom", "name": "Gloom", "baseWeight": 0, "causes": ["Gloom"], "growthPerHour": 2, "recoveryPerHour": 6, "recovery": "happy",
+    "needs": { "fun": 1.4 }, "comfort": 0, "moodPenalty": 25, "cure": "mood_tea" }
+]

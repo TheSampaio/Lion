@@ -1,0 +1,12 @@
+[
+  { "id": "puffkin", "name": "Puffkin", "lifespanDays": 28, "idealWeightKg": 2.4, "diseaseRisk": 1.0,
+    "needs": {}, "favourites": ["veggie_bowl", "cookie"], "ears": "round", "tail": "puff", "coldComfortScale": 1 },
+  { "id": "snoutling", "name": "Snoutling", "lifespanDays": 30, "idealWeightKg": 4.1, "diseaseRisk": 0.8,
+    "needs": { "hunger": 1.2, "hygiene": 1.2 }, "favourites": ["gourmet_feast", "kibble"], "ears": "flop", "tail": "curl", "coldComfortScale": 1 },
+  { "id": "glimmoth", "name": "Glimmoth", "lifespanDays": 24, "idealWeightKg": 0.9, "diseaseRisk": 1.2,
+    "needs": { "energy": 0.85, "comfort": 1.2 }, "favourites": ["honey_drop", "veggie_bowl"], "ears": "antenna", "tail": "wing", "coldComfortScale": 1 },
+  { "id": "burrowbun", "name": "Burrowbun", "lifespanDays": 26, "idealWeightKg": 1.7, "diseaseRisk": 1.0,
+    "needs": { "fun": 1.2, "social": 1.15, "bladder": 1.1 }, "favourites": ["veggie_bowl", "honey_drop"], "ears": "long", "tail": "puff", "coldComfortScale": 1 },
+  { "id": "emberkit", "name": "Emberkit", "lifespanDays": 34, "idealWeightKg": 3.2, "diseaseRisk": 0.9,
+    "needs": { "thirst": 1.3 }, "favourites": ["fish_fillet", "gourmet_feast"], "ears": "horn", "tail": "spade", "coldComfortScale": 0.5 }
+]

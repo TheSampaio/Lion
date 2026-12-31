@@ -44,7 +44,7 @@ public sealed class App : Behaviour
 		if (!Application.IsEditor)
 		{
 			Window.Title = "Hearthling";
-			Window.BackgroundColor = new Vector3(0.05f, 0.06f, 0.10f);
+			Window.BackgroundColor = new Vector3(0.12f, 0.09f, 0.16f);
 			Window.ShowFrameStats = false;
 			Window.SetResizable(true);
 		}
@@ -78,7 +78,8 @@ public sealed class App : Behaviour
 		OverlayUi = new Ui(World, 300);
 		_chrome.Box(0, 342, 1280, 36, Palette.PanelDark, 0);
 		_top = _chrome.Text("", -620, 334, 18, Palette.Ink, centered: false);
-		_coins = _chrome.Text("", 470, 334, 20, Palette.Warn, centered: false);
+		_chrome.Image(Art.Hud(Icon.Coin), 470, 342, 26, 26, 20);
+		_coins = _chrome.Text("", 490, 334, 18, Palette.Warn, centered: false);
 		_toast = _chrome.Text("", 0, -352, 18, Palette.Ink);
 
 		var daily = Sim.ClaimDaily(DateOnly.FromDateTime(DateTime.Now));
@@ -112,8 +113,9 @@ public sealed class App : Behaviour
 
 		try
 		{
-			if (OverlayUi.Active) OverlayUi.Update();
-			else ScreenUi.Update();
+			bool overlayOpen = OverlayUi.Active;
+			ScreenUi.Update(deltaTime, acceptInput: !overlayOpen);
+			if (overlayOpen) OverlayUi.Update(deltaTime);
 			_current?.Tick(deltaTime);
 		}
 		catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException or ArgumentException or IndexOutOfRangeException)

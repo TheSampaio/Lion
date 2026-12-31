@@ -9,16 +9,16 @@ public static class Palette
 {
 	public static readonly Vector3 Ink = new(0.95f, 0.96f, 1f);
 	public static readonly Vector3 Dim = new(0.62f, 0.68f, 0.78f);
-	public static readonly Vector3 Panel = new(0.13f, 0.15f, 0.22f);
-	public static readonly Vector3 PanelDark = new(0.08f, 0.09f, 0.14f);
-	public static readonly Vector3 Button = new(0.24f, 0.30f, 0.46f);
-	public static readonly Vector3 ButtonHover = new(0.34f, 0.43f, 0.64f);
-	public static readonly Vector3 ButtonOn = new(0.92f, 0.58f, 0.22f);
-	public static readonly Vector3 ButtonOff = new(0.17f, 0.19f, 0.25f);
-	public static readonly Vector3 Good = new(0.40f, 0.85f, 0.48f);
+	public static readonly Vector3 Panel = new(0.22f, 0.17f, 0.26f);
+	public static readonly Vector3 PanelDark = new(0.15f, 0.11f, 0.20f);
+	public static readonly Vector3 Button = new(0.35f, 0.24f, 0.42f);
+	public static readonly Vector3 ButtonHover = new(0.48f, 0.33f, 0.52f);
+	public static readonly Vector3 ButtonOn = new(0.62f, 0.32f, 0.32f);
+	public static readonly Vector3 ButtonOff = new(0.24f, 0.19f, 0.28f);
+	public static readonly Vector3 Good = new(0.60f, 0.85f, 0.66f);
 	public static readonly Vector3 Warn = new(0.98f, 0.78f, 0.30f);
 	public static readonly Vector3 Bad = new(0.96f, 0.36f, 0.36f);
-	public static readonly Vector3 Accent = new(0.92f, 0.58f, 0.22f);
+	public static readonly Vector3 Accent = new(1f, 0.71f, 0.63f);
 
 	const string FontCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:!?-+.</>'* ";
 
@@ -70,18 +70,17 @@ public sealed class UiButton
 	public bool Toggled;
 	public SpriteRenderer Back = null!;
 	public Label Text = null!;
-	bool _hovered;
-	Vector3 _color;
+	Vector3 _color = Palette.Button;
 
 	public bool Contains(Vector2 point) => Math.Abs(point.X - Center.X) <= Size.X / 2 && Math.Abs(point.Y - Center.Y) <= Size.Y / 2;
 
-	internal void Paint(bool hovered)
+	internal void Paint(bool hovered, float dt)
 	{
-		_hovered = hovered;
-		var color = !Enabled ? Palette.ButtonOff : Toggled ? Palette.ButtonOn : _hovered ? Palette.ButtonHover : Palette.Button;
-		if (color == _color) return;
-		_color = color;
-		Back.SetColor(color);
+		var target = Toggled ? Palette.ButtonOn : !Enabled ? Palette.ButtonOff : hovered ? Palette.ButtonHover : Palette.Button;
+		if (target == _color) return;
+		_color = Vector3.DistanceSquared(_color, target) < 0.00001f
+			? target : Vector3.Lerp(_color, target, Art.Blend(24, dt));
+		Back.SetColor(_color);
 	}
 }
 
@@ -91,6 +90,7 @@ public sealed class Bar
 	readonly Entity _fillEntity;
 	readonly float _left, _width, _height;
 	float _value = -1;
+	Vector3 _color = Palette.Good;
 	public Label Caption { get; }
 
 	internal Bar(SpriteRenderer fill, Entity fillEntity, float left, float width, float height, Label caption)
@@ -98,14 +98,20 @@ public sealed class Bar
 		_fill = fill; _fillEntity = fillEntity; _left = left; _width = width; _height = height; Caption = caption;
 	}
 
-	public void Set(float value01, Vector3? color = null)
+	public void Set(float value01, float dt, Vector3? color = null)
 	{
 		value01 = Math.Clamp(value01, 0, 1);
 		var tint = color ?? (value01 < 0.25f ? Palette.Bad : value01 < 0.5f ? Palette.Warn : Palette.Good);
-		_fill.SetColor(tint);
-		if (Math.Abs(value01 - _value) < 0.002f) return;
-		_value = value01;
-		float width = Math.Max(1, _width * value01);
+		float blend = Art.Blend(16, dt);
+		if (_color != tint)
+		{
+			_color = Vector3.DistanceSquared(_color, tint) < 0.00001f ? tint : Vector3.Lerp(_color, tint, blend);
+			_fill.SetColor(_color);
+		}
+		if (value01 == _value) return;
+		_value = _value < 0 || Math.Abs(value01 - _value) < 0.002f ? value01 : float.Lerp(_value, value01, blend);
+		_fillEntity.SetVisible(_value > 0);
+		float width = Math.Max(1, _width * _value);
 		_fill.SetRegion(Vector2.Zero, Vector2.One, new Vector2(width, _height));
 		var y = _fillEntity.Transform.Position.Y;
 		_fillEntity.Transform.Position = new Vector2(_left + width / 2, y);
@@ -160,6 +166,13 @@ public sealed class Ui
 		});
 	}
 
+	internal SpriteRenderer Image(AtlasCell cell, float x, float y, float width, float height, int order, Vector3? tint = null)
+	{
+		var sprite = Box(x, y, width, height, tint ?? Vector3.One, order, cell.Path);
+		cell.Apply(sprite, new(width, height));
+		return sprite;
+	}
+
 	public Label Text(string text, float x, float y, float size = 20, Vector3? color = null, bool centered = true, int order = 20)
 	{
 		var entity = Make("Text", x, y);
@@ -184,9 +197,10 @@ public sealed class Ui
 		return button;
 	}
 
-	public Bar Bar(string caption, float x, float y, float width, float height = 14, float captionWidth = 110)
+	internal Bar Bar(string caption, float x, float y, float width, float height = 14, float captionWidth = 110, Icon? icon = null)
 	{
-		var label = Text(caption, x, y - 6, 15, Palette.Dim, false, 20);
+		if (icon is { } glyph) Image(Art.Hud(glyph), x + 10, y, 20, 20, 20);
+		var label = Text(caption, x + (icon is null ? 0 : 29), y - 6, 15, Palette.Dim, false, 20);
 		float left = x + captionWidth;
 		float barWidth = width - captionWidth;
 		Box(left + barWidth / 2, y, barWidth, height, Palette.PanelDark, 4);
@@ -216,15 +230,15 @@ public sealed class Ui
 	}
 
 	/// <summary>Paints hover states and runs at most one button: a click under the pointer or its key.</summary>
-	public bool Update()
+	public bool Update(float dt, bool acceptInput = true)
 	{
 		var pointer = Pointer;
 		UiButton? chosen = null;
 		foreach (var button in _buttons)
 		{
-			bool hovered = button.Enabled && button.Contains(pointer);
-			button.Paint(hovered);
-			if (chosen is null && button.Enabled && ((hovered && _clickThisFrame) || (button.Key != 0 && Pressed(button.Key))))
+			bool hovered = acceptInput && button.Enabled && button.Contains(pointer);
+			button.Paint(hovered, dt);
+			if (acceptInput && chosen is null && button.Enabled && ((hovered && _clickThisFrame) || (button.Key != 0 && Pressed(button.Key))))
 				chosen = button;
 		}
 		if (chosen is null) return false;

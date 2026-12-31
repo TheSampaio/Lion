@@ -1,0 +1,20 @@
+[
+  { "id": "eat", "name": "Eating", "tag": "food", "source": "Bowl", "seconds": 20, "autonomous": true },
+  { "id": "drink", "name": "Drinking", "tag": "drink", "source": "Water", "seconds": 10, "autonomous": true, "refills": { "thirst": 40 } },
+  { "id": "sleep", "name": "Sleeping", "tag": "rest", "source": "Bed", "sleep": true, "autonomous": true, "refills": { "energy": 60 } },
+  { "id": "nap_floor", "name": "Napping on the floor", "tag": "rest", "source": "Floor", "sleep": true, "autonomous": true, "refills": { "energy": 40 } },
+  { "id": "play_toy", "name": "Playing", "tag": "play", "source": "Toy", "seconds": 60, "autonomous": true, "refills": { "energy": -6 } },
+  { "id": "relief", "name": "Using the litter tray", "tag": "relief", "source": "Litter", "seconds": 15, "autonomous": true, "refills": { "bladder": 100 } },
+  { "id": "groom", "name": "Grooming", "tag": "hygiene", "source": "Groom", "seconds": 30, "autonomous": true, "refills": { "hygiene": 15 } },
+  { "id": "wander", "name": "Wandering", "tag": "wander", "source": "None", "seconds": 45, "autonomous": true, "refills": { "fun": 0.05, "energy": -0.05 }, "advertise": { "fun": 10 } },
+  { "id": "idle", "name": "Idling", "tag": "idle", "source": "None", "seconds": 20, "autonomous": true },
+  { "id": "seek_attention", "name": "Looking for you", "tag": "social", "source": "None", "seconds": 60, "autonomous": true, "refills": { "social": 0.05 }, "advertise": { "social": 15 } },
+  { "id": "raid_snacks", "name": "Raiding snacks", "tag": "food", "source": "Snack", "seconds": 15, "autonomous": true },
+
+  { "id": "feed", "name": "Eating", "tag": "food", "source": "Item", "seconds": 12 },
+  { "id": "give_drink", "name": "Drinking", "tag": "drink", "source": "Item", "seconds": 8 },
+  { "id": "pet", "name": "Being petted", "tag": "social", "source": "None", "seconds": 8, "refills": { "social": 15, "comfort": 5 } },
+  { "id": "play_together", "name": "Playing with you", "tag": "play", "source": "Toy", "seconds": 30, "refills": { "fun": 10, "social": 15, "energy": -6 } },
+  { "id": "bathe", "name": "Taking a bath", "tag": "hygiene", "source": "Item", "seconds": 20, "refills": { "hygiene": 100 } },
+  { "id": "work", "name": "At work", "tag": "work", "source": "None", "seconds": 7200 }
+]

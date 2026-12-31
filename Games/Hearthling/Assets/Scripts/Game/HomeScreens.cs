@@ -1,29 +1,35 @@
 using System.Numerics;
 using Hearthling.Sim;
+using Lion.Engine;
 
 namespace Hearthling;
 
 public sealed class HomeScreen : Screen
 {
 	public override string Name => "Home";
-	const float BedX = -520, BowlX = -385, WaterX = -255, LitterX = 230, ToyX = 60, FloorY = -170;
+	const float BedX = -520, BowlX = -385, WaterX = -255, LitterX = 230, ToyX = 60, FloorY = -215;
+	static readonly Icon[] NeedIcons =
+	[
+		Icon.Hunger, Icon.Thirst, Icon.Energy, Icon.Hygiene, Icon.Bladder, Icon.Fun, Icon.Social, Icon.Comfort
+	];
 
-	PetView _pet = null!;
-	Label _identity = null!, _status = null!, _activity = null!, _signal = null!, _home = null!, _health = null!;
+	PetView? _pet;
+	Label _identity = null!, _status = null!, _activity = null!, _signal = null!, _supplies = null!, _mess = null!, _health = null!;
 	readonly List<(Need Need, Bar Bar)> _needs = [];
+	readonly Entity[] _messMarks = new Entity[4];
 	Bar _mood = null!, _healthBar = null!;
 	UiButton _sleep = null!;
 	float _wanderTimer;
+	int _shownMess = -1;
 	string _lastActivity = "";
 
 	public override void Build()
 	{
 		_needs.Clear();
-		_lastActivity = "";
+		_shownMess = -1;
 		NavBar();
-		var pet = Sim.Pet!;
-		Ui.Box(-150, 10, 940, 500, new Vector3(0.20f, 0.21f, 0.30f), -20);
-		Ui.Box(-150, -195, 940, 90, new Vector3(0.28f, 0.22f, 0.20f), -19);
+		Ui.Image(Art.Scene(Art.House(Sim.Home.House)), -150, 10, 940, 500, -20);
+		Ui.Box(486, 10, 288, 500, Palette.Panel, -20);
 		Ui.Text(Sim.Catalog.House(Sim.Home.House).Name, -150, 238, 16, Palette.Dim);
 
 		Furniture(FurnitureRole.Bed, BedX, -200, 140, 44);
@@ -33,11 +39,12 @@ public sealed class HomeScreen : Screen
 		float decorX = -470;
 		foreach (string id in Sim.Home.Placed.Where(id => Sim.Catalog.Item(id).Role == FurnitureRole.Decor))
 		{
-			Ui.Box(decorX, 40, 90, 90, PetView.ItemColor(id), -15);
+			Ui.Image(Art.Hud(Icon.Comfort), decorX, 40, 90, 90, -15, PetView.ItemColor(id));
 			Ui.Text(Sim.NameOf(id), decorX, -16, 13, Palette.Dim);
 			decorX += 130;
 		}
-		for (int i = 0; i < Sim.Home.Mess; i++) Ui.Box(120 + i * 40, -228, 26, 12, new Vector3(0.45f, 0.35f, 0.15f), -10, "Art/Circle.png");
+		for (int i = 0; i < _messMarks.Length; i++)
+			_messMarks[i] = Ui.Image(Art.Hud(Icon.Pebble), 110 + i * 32, -233, 24, 13, -10, new(0.70f, 0.51f, 0.34f)).Entity;
 
 		_identity = Ui.Text("", -150, 205, 22, Palette.Ink);
 		_status = Ui.Text("", -150, 178, 16, Palette.Dim);
@@ -47,14 +54,15 @@ public sealed class HomeScreen : Screen
 		float y = 250;
 		foreach (Need need in Enum.GetValues<Need>())
 		{
-			_needs.Add((need, Ui.Bar(need.ToString(), 360, y, 260)));
+			_needs.Add((need, Ui.Bar(need.ToString(), 355, y, 260, captionWidth: 128, icon: NeedIcons[(int)need])));
 			y -= 28;
 		}
 		y -= 8;
-		_mood = Ui.Bar("Mood", 360, y, 260); y -= 28;
-		_healthBar = Ui.Bar("Health", 360, y, 260); y -= 34;
+		_mood = Ui.Bar("Mood", 355, y, 260, captionWidth: 128, icon: Icon.Mood); y -= 28;
+		_healthBar = Ui.Bar("Health", 355, y, 260, captionWidth: 128, icon: Icon.Health); y -= 34;
 		_health = Ui.Text("", 355, y, 14, Palette.Ink, centered: false); y -= 24;
-		_home = Ui.Text("", 355, y, 13, Palette.Dim, centered: false);
+		_supplies = Ui.Text("", 355, y, 13, Palette.Dim, centered: false);
+		_mess = Ui.Text("", 355, y - 22, 13, Palette.Dim, centered: false);
 
 		float x = -560;
 		void Action(string label, int key, Action click) { Ui.Button(label, x, -295, 128, 40, click, key, 15); x += 140; }
@@ -68,17 +76,15 @@ public sealed class HomeScreen : Screen
 		Action("MEDS M", Keys.Letter('M'), () => Pick("Give medicine", [ItemCategory.Medicine], id => App.Act(Sim.GiveMedicine(id))));
 		Action("FILL W", Keys.Letter('W'), FillBowls);
 
-		_pet = new PetView(App.World);
-		_pet.BaseY = FloorY;
-		_pet.TargetX = -100;
+		_pet ??= new PetView(App.World) { BaseY = FloorY, TargetX = -100 };
 		if (App.Away is { } away) ShowAway(away);
 	}
 
 	void Furniture(FurnitureRole role, float x, float y, float w, float h)
 	{
 		if (Sim.PlacedFor(role) is not { } id) return;
-		Ui.Box(x, y, w, h, PetView.ItemColor(id), -12, role is FurnitureRole.Bowl or FurnitureRole.Water ? "Art/Circle.png" : "Art/Pixel.png");
-		Ui.Text(Sim.NameOf(id), x, y - h / 2 - 18, 12, Palette.Dim);
+		Ui.Image(Art.Furniture((int)role - (int)FurnitureRole.Bed), x, y, w, h, -12);
+		Ui.Text(Sim.NameOf(id), x, -253, 12, Palette.Dim);
 	}
 
 	void FillBowls()
@@ -136,11 +142,18 @@ public sealed class HomeScreen : Screen
 		ui.Button("OK ENTER", -150, -80, 200, 40, () => { App.Away = null; ui.Clear(); }, Keys.Enter, 16);
 	}
 
-	public override void Leave() => _pet?.Destroy();
+	public override void Leave()
+	{
+		_pet?.Destroy();
+		_pet = null;
+	}
+
+	public override void Refresh() => App.OverlayUi.Clear();
 
 	public override void Tick(float dt)
 	{
 		var pet = Sim.Pet!;
+		var view = _pet!;
 		bool egg = pet.Stage == LifeStage.Egg;
 		var activity = pet.Current;
 		string id = activity?.Id ?? "";
@@ -148,7 +161,7 @@ public sealed class HomeScreen : Screen
 		{
 			_lastActivity = id;
 			_wanderTimer = 4;
-			_pet.TargetX = id switch
+			view.TargetX = id switch
 			{
 				"eat" => BowlX + 60,
 				"drink" => WaterX + 60,
@@ -156,11 +169,10 @@ public sealed class HomeScreen : Screen
 				"relief" => LitterX,
 				"play_toy" or "play_together" => ToyX,
 				"wander" => -500 + (float)((Sim.State.Time * 37) % 900),
-				_ => _pet.TargetX,
+				_ => view.TargetX,
 			};
 		}
-		_pet.Update(dt, Sim.Catalog, pet, pet.Asleep, pet.Illness is not null);
-		_pet.BaseY = pet.Away ? -2000 : FloorY;
+		view.Update(dt, Sim.Catalog, pet);
 
 		var species = Sim.Catalog.SpeciesOf(pet.Species);
 		_identity.Set($"{pet.Name} the {species.Name}");
@@ -181,11 +193,17 @@ public sealed class HomeScreen : Screen
 			_signal.Color(Palette.Warn);
 		}
 
-		foreach (var (need, bar) in _needs) bar.Set(pet[need] / 100);
-		_mood.Set(Sim.Mood(pet) / 100);
-		_healthBar.Set(pet.Health / 100);
+		foreach (var (need, bar) in _needs) bar.Set(pet[need] / 100, dt);
+		_mood.Set(Sim.Mood(pet) / 100, dt);
+		_healthBar.Set(pet.Health / 100, dt);
 		_health.Set($"{Sim.IllnessLabel(pet)}{(pet.Illness is null ? "" : "!")}  Care {pet.Care:0}");
-		_home.Set($"Bowl {Sim.Home.Bowl.Count}/{Sim.BowlCapacity} Water {Sim.Home.Water}/{Sim.WaterCapacity} Mess {Sim.Home.Mess}");
+		_supplies.Set($"Bowl {Sim.Home.Bowl.Count}/{Sim.BowlCapacity}  Water {Sim.Home.Water}/{Sim.WaterCapacity}");
+		_mess.Set($"Mess {Sim.Home.Mess}");
+		if (_shownMess != Sim.Home.Mess)
+		{
+			_shownMess = Sim.Home.Mess;
+			for (int i = 0; i < _messMarks.Length; i++) _messMarks[i].SetVisible(i < _shownMess);
+		}
 		_sleep.Text.Set(pet.Asleep ? "WAKE S" : "SLEEP S");
 		_sleep.Enabled = !egg;
 	}
@@ -234,21 +252,28 @@ public sealed class CreateScreen : Screen
 			var button = Ui.Button(trait.Name, tx, ty, 118, 38, () => ToggleTrait(trait.Id), 0, 14);
 			_traitButtons[trait.Id] = button;
 		}
-		_choices.Add((Ui.Text("", 380, -30, 14, Palette.Dim), SpeciesBlurb));
+		_choices.Add((Ui.Text("", 380, -30, 14, Palette.Dim), () =>
+			$"Lives about {catalog.Species[_species].LifespanDays:0} days"));
+		for (int i = 0; i < catalog.Species.Max(species => species.Needs.Count); i++)
+		{
+			int need = i;
+			_choices.Add((Ui.Text("", 380, -54 - 22 * i, 14, Palette.Dim), () => SpeciesNeed(need)));
+		}
 		_error = Ui.Text("", 0, -230, 16, Palette.Warn);
 		Ui.Button("HATCH  ENTER", 0, -290, 260, 48, Hatch, Keys.Enter, 18);
 		if (Sim.State.Memorial.Count > 0) Ui.Button("MEMORIAL", -460, -290, 180, 40, () => App.Show(new MemorialScreen()), 0, 15);
 
 		_preview = new PetView(App.World);
-		_preview.BaseY = -120;
-		_preview.TargetX = -60;
+		_preview.BaseY = -130;
+		_preview.TargetX = 0;
 	}
 
-	string SpeciesBlurb()
+	string SpeciesNeed(int index)
 	{
-		var s = Sim.Catalog.Species[_species];
-		var needs = s.Needs.Select(n => $"{n.Key} x{n.Value:0.##}");
-		return $"{s.Name}: lives about {s.LifespanDays:0} days. {string.Join(" ", needs)}";
+		var needs = Sim.Catalog.Species[_species].Needs;
+		if (index >= needs.Count) return "";
+		var (name, multiplier) = needs.ElementAt(index);
+		return $"{name} x{multiplier:0.##}";
 	}
 
 	void Row(string caption, ref float y, Func<string> text, Action<int> change)
@@ -302,7 +327,10 @@ public sealed class CreateScreen : Screen
 
 		_previewPet.Species = Sim.Catalog.Species[_species].Id;
 		_previewPet.Stage = LifeStage.Adult;
-		_previewPet.Look = new Appearance { Coat = _coat, Pattern = _pattern, Eyes = _eyes, Build = _build };
-		_preview.Update(dt, Sim.Catalog, _previewPet, false, false, 1.3f);
+		_previewPet.Look.Coat = _coat;
+		_previewPet.Look.Pattern = _pattern;
+		_previewPet.Look.Eyes = _eyes;
+		_previewPet.Look.Build = _build;
+		_preview.Update(dt, Sim.Catalog, _previewPet, 1.3f);
 	}
 }

@@ -63,13 +63,14 @@ public sealed class TreatCatchScreen : MinigameScreen
 	public override void Build()
 	{
 		_round = new TreatCatchRound(Seed);
-		Ui.Box(0, 0, 1240, 620, new Vector3(0.10f, 0.14f, 0.22f), -20);
-		Ui.Box(0, TreatCatchRound.CatcherY - 40, 1240, 30, new Vector3(0.25f, 0.20f, 0.18f), -19);
+		Ui.Image(Art.Scene(Backdrop.Orchard), 0, -16, 1280, 620, -20, new(0.69f, 0.68f, 0.76f));
+		Ui.Box(0, 300, 1280, 44, Palette.PanelDark, -10);
+		Ui.Box(0, -312, 1280, 34, Palette.PanelDark, -10);
 		_hud = Ui.Text("", 0, 300, 20, Palette.Ink);
 		Ui.Text("Left/Right or the pointer. Escape quits without pay.", 0, -320, 14, Palette.Dim);
 		Ui.Button("QUIT ESC", 540, 300, 140, 34, () => App.Show(new GamesScreen()), Keys.Escape, 14);
-		_catcher = Ui.Box(0, TreatCatchRound.CatcherY, TreatCatchRound.CatchWidth * 2, 26, Palette.Accent, 5);
-		for (int i = 0; i < 40; i++) _drops.Add(Ui.Box(0, -1000, 30, 30, Palette.Good, 6, "Art/Circle.png"));
+		_catcher = Ui.Image(Art.Hud(Icon.Basket), 0, TreatCatchRound.CatcherY, TreatCatchRound.CatchWidth * 2, 55, 5);
+		for (int i = 0; i < 40; i++) _drops.Add(Ui.Image(Art.Hud(Icon.Treat), 0, -1000, 32, 32, 6));
 		_lastPointer = Ui.Pointer;
 	}
 
@@ -90,7 +91,8 @@ public sealed class TreatCatchScreen : MinigameScreen
 			if (drop.Done || shown >= _drops.Count) continue;
 			var sprite = _drops[shown++];
 			sprite.Entity.Transform.Position = new Vector2(drop.X, drop.Y);
-			sprite.SetColor(drop.Kind switch { DropKind.Pebble => new Vector3(0.5f, 0.5f, 0.55f), DropKind.Golden => Palette.Warn, _ => Palette.Good });
+			Art.Hud(drop.Kind == DropKind.Pebble ? Icon.Pebble : Icon.Treat).Apply(sprite, new(32));
+			sprite.SetColor(drop.Kind == DropKind.Golden ? Palette.Warn : Vector3.One);
 		}
 		for (int i = shown; i < _drops.Count; i++) _drops[i].Entity.Transform.Position = new Vector2(0, -1000);
 		_hud.Set($"Time {_round.Remaining:0}  Coins {_round.Coins}  Strikes {_round.Strikes}/{TreatCatchRound.MaxStrikes}");
@@ -102,23 +104,27 @@ public sealed class MemoryPairsScreen : MinigameScreen
 {
 	public override string Name => "MemoryPairs";
 	protected override string Game => "memory_pairs";
-	static readonly string[] Symbols = ["A", "B", "C", "D", "E", "F"];
-	static readonly Vector3[] Colors = [new(0.95f, 0.45f, 0.40f), new(0.45f, 0.75f, 0.95f), new(0.55f, 0.90f, 0.50f), new(0.95f, 0.80f, 0.35f), new(0.75f, 0.55f, 0.95f), new(0.95f, 0.60f, 0.85f)];
+	static readonly Icon[] Symbols = [Icon.Hunger, Icon.Thirst, Icon.Energy, Icon.Hygiene, Icon.Fun, Icon.Mood];
 	MemoryPairsRound _round = null!;
 	readonly UiButton[] _cards = new UiButton[MemoryPairsRound.Pairs * 2];
+	readonly SpriteRenderer[] _faces = new SpriteRenderer[MemoryPairsRound.Pairs * 2];
+	readonly float[] _flip = new float[MemoryPairsRound.Pairs * 2];
 	Label _hud = null!;
 	float _endDelay = 1;
 
 	public override void Build()
 	{
 		_round = new MemoryPairsRound(Seed);
+		Ui.Image(Art.Scene(Backdrop.CraftRoom), 0, -16, 1280, 620, -20, new(0.54f, 0.49f, 0.60f));
+		Ui.Box(0, 300, 1280, 44, Palette.PanelDark, -10);
 		_hud = Ui.Text("", 0, 290, 20);
 		Ui.Button("QUIT ESC", 540, 300, 140, 34, () => App.Show(new GamesScreen()), Keys.Escape, 14);
 		for (int i = 0; i < _cards.Length; i++)
 		{
 			int index = i;
 			float x = -330 + (i % MemoryPairsRound.Columns) * 220, y = 150 - (i / MemoryPairsRound.Columns) * 170;
-			_cards[i] = Ui.Button("?", x, y, 180, 140, () => _round.Flip(index), 0, 40);
+			_cards[i] = Ui.Button("", x, y, 180, 140, () => _round.Flip(index));
+			_faces[i] = Ui.Image(Art.Hud(Icon.Card), x, y, 106, 106, 13);
 		}
 	}
 
@@ -129,10 +135,19 @@ public sealed class MemoryPairsScreen : MinigameScreen
 		for (int i = 0; i < _cards.Length; i++)
 		{
 			bool up = _round.FaceUp[i] || _round.Matched[i];
-			_cards[i].Text.Set(up ? Symbols[_round.Cards[i]] : "?");
 			_cards[i].Toggled = _round.Matched[i];
-			_cards[i].Back.SetColor(up ? Colors[_round.Cards[i]] * (_round.Matched[i] ? 0.7f : 1f) : Palette.Button);
 			_cards[i].Enabled = !up;
+			float target = up ? 1 : 0;
+			if (_flip[i] == target) continue;
+			float previous = _flip[i];
+			_flip[i] = float.Lerp(previous, target, Art.Blend(17, dt));
+			if (Math.Abs(_flip[i] - target) < 0.003f) _flip[i] = target;
+			bool showFace = _flip[i] >= 0.5f;
+			if (showFace != (previous >= 0.5f))
+				Art.Hud(showFace ? Symbols[_round.Cards[i]] : Icon.Card).Apply(_faces[i], new(106));
+			var scale = new Vector2(0.08f + 0.92f * MathF.Abs(MathF.Cos(MathF.PI * _flip[i])), 1);
+			_cards[i].Back.Entity.Transform.Scale = scale;
+			_faces[i].Entity.Transform.Scale = scale;
 		}
 		_hud.Set($"Time {_round.Remaining:0}  Pairs {_round.Found}/{MemoryPairsRound.Pairs}  Coins {_round.Coins}");
 		if (_round.Finished && (_endDelay -= dt) <= 0) Finish(_round.Coins, _round.Coins);

@@ -5,7 +5,9 @@ name, look and personality. It acts on its own like a Sims character, but it can
 clean its home. The pet lives in real time, can fall ill and can die early when neglected, though that takes
 real neglect. When it dies, the memorial keeps it, and the next generation inherits your home.
 
-The art is placeholder shapes. This project is about the systems.
+Each species has an illustrated sprite sheet with idle, closed-eye, happy and eating poses. The game
+combines these poses with continuous breathing, movement and growth, along with the pet's chosen coat,
+markings, eye color, and accessories. The house interiors, minigames, and HUD use shared texture atlases.
 
 | Document | Content |
 | --- | --- |
