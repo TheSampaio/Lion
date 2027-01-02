@@ -35,6 +35,7 @@ public sealed class PetView
 	Vector3 _coat;
 	public float TargetX;
 	public float BaseY = -150;
+	public float PresentationScale = 1;
 
 	public PetView(Scene scene, int order = 30)
 	{
@@ -52,7 +53,7 @@ public sealed class PetView
 	{
 		bool egg = pet.Stage == LifeStage.Egg;
 		float build = pet.Look.Build switch { 0 => 0.85f, 2 => 1.15f, _ => 1f };
-		float size = (scaleOverride > 0 ? scaleOverride : catalog.Stage(pet.Stage).Scale) * build;
+		float size = (scaleOverride > 0 ? scaleOverride : catalog.Stage(pet.Stage).Scale) * build * PresentationScale;
 		if (!_root.IsValid)
 		{
 			_x = TargetX;

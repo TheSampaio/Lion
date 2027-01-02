@@ -4,32 +4,26 @@ using Lion.Engine;
 
 namespace Hearthling;
 
-/// <summary>Shared colours and the font's character set.</summary>
+/// <summary>Shared colours and supported typography for the game interface.</summary>
 public static class Palette
 {
-	public static readonly Vector3 Ink = new(0.95f, 0.96f, 1f);
-	public static readonly Vector3 Dim = new(0.62f, 0.68f, 0.78f);
-	public static readonly Vector3 Panel = new(0.22f, 0.17f, 0.26f);
-	public static readonly Vector3 PanelDark = new(0.15f, 0.11f, 0.20f);
-	public static readonly Vector3 Button = new(0.35f, 0.24f, 0.42f);
-	public static readonly Vector3 ButtonHover = new(0.48f, 0.33f, 0.52f);
-	public static readonly Vector3 ButtonOn = new(0.62f, 0.32f, 0.32f);
-	public static readonly Vector3 ButtonOff = new(0.24f, 0.19f, 0.28f);
-	public static readonly Vector3 Good = new(0.60f, 0.85f, 0.66f);
+	public static readonly Vector3 Ink = new(1f, 0.94f, 0.85f);
+	public static readonly Vector3 Dim = new(0.85f, 0.75f, 0.80f);
+	public static readonly Vector3 Panel = new(0.23f, 0.15f, 0.26f);
+	public static readonly Vector3 PanelDark = new(0.12f, 0.08f, 0.16f);
+	public static readonly Vector3 Good = new(0.65f, 0.90f, 0.72f);
 	public static readonly Vector3 Warn = new(0.98f, 0.78f, 0.30f);
 	public static readonly Vector3 Bad = new(0.96f, 0.36f, 0.36f);
-	public static readonly Vector3 Accent = new(1f, 0.71f, 0.63f);
+	public static readonly Vector3 Accent = new(1f, 0.78f, 0.55f);
 
-	const string FontCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:!?-+.</>'* ";
-
-	/// <summary>Upper-cases text and replaces what the bitmap font cannot draw (UI-05).</summary>
+	/// <summary>Preserves sentence case and normalizes punctuation outside the atlas.</summary>
 	public static string Clean(string text)
 	{
 		var builder = new StringBuilder(text.Length);
-		foreach (char raw in text.ToUpperInvariant())
+		foreach (char raw in text)
 		{
-			char c = raw switch { ',' or ';' => '.', '(' or '[' => '<', ')' or ']' => '>', '%' => ' ', '_' => ' ', '…' => '.', _ => raw };
-			builder.Append(FontCharacters.Contains(c) || c is >= 'À' and <= 'Ü' ? c : ' ');
+			char c = raw switch { '–' or '—' => '-', '’' => '\'', '…' => '.', _ => raw };
+			builder.Append(c is >= ' ' and <= '~' or >= '¡' and <= 'ÿ' or '\n' ? c : ' ');
 		}
 		return builder.ToString();
 	}
@@ -68,19 +62,26 @@ public sealed class UiButton
 	public int Key;
 	public bool Enabled = true;
 	public bool Toggled;
-	public SpriteRenderer Back = null!;
+	internal UiSurface Back = null!;
 	public Label Text = null!;
-	Vector3 _color = Palette.Button;
+	internal bool Primary;
+	float _light = 1;
+	bool _highlighted;
 
 	public bool Contains(Vector2 point) => Math.Abs(point.X - Center.X) <= Size.X / 2 && Math.Abs(point.Y - Center.Y) <= Size.Y / 2;
 
 	internal void Paint(bool hovered, float dt)
 	{
-		var target = Toggled ? Palette.ButtonOn : !Enabled ? Palette.ButtonOff : hovered ? Palette.ButtonHover : Palette.Button;
-		if (target == _color) return;
-		_color = Vector3.DistanceSquared(_color, target) < 0.00001f
-			? target : Vector3.Lerp(_color, target, Art.Blend(24, dt));
-		Back.SetColor(_color);
+		bool highlighted = Primary || Toggled;
+		if (highlighted != _highlighted)
+		{
+			_highlighted = highlighted;
+			Back.SetStyle(highlighted ? Skin.Accent : Skin.Button);
+		}
+		float target = !Enabled ? 0.59f : hovered ? 1.15f : 1;
+		if (target == _light) return;
+		_light = Math.Abs(target - _light) < 0.005f ? target : float.Lerp(_light, target, Art.Blend(24, dt));
+		Back.Color(new Vector3(_light));
 	}
 }
 
@@ -92,15 +93,23 @@ public sealed class Bar
 	float _value = -1;
 	Vector3 _color = Palette.Good;
 	public Label Caption { get; }
+	readonly Label? _number;
+	int _percent = -1;
 
-	internal Bar(SpriteRenderer fill, Entity fillEntity, float left, float width, float height, Label caption)
+	internal Bar(SpriteRenderer fill, float left, float width, float height, Label caption, Label? number)
 	{
-		_fill = fill; _fillEntity = fillEntity; _left = left; _width = width; _height = height; Caption = caption;
+		_fill = fill; _fillEntity = fill.Entity; _left = left; _width = width; _height = height; Caption = caption; _number = number;
 	}
 
 	public void Set(float value01, float dt, Vector3? color = null)
 	{
 		value01 = Math.Clamp(value01, 0, 1);
+		int percent = (int)MathF.Round(value01 * 100);
+		if (_number is not null && percent != _percent)
+		{
+			_percent = percent;
+			_number.Set($"{percent}%");
+		}
 		var tint = color ?? (value01 < 0.25f ? Palette.Bad : value01 < 0.5f ? Palette.Warn : Palette.Good);
 		float blend = Art.Blend(16, dt);
 		if (_color != tint)
@@ -121,7 +130,9 @@ public sealed class Bar
 /// <summary>Creates and owns one screen's entities, and reads the pointer and keys for its buttons.</summary>
 public sealed class Ui
 {
-	public const string Font = "Fonts/Arcade.lnfont";
+	public const string Font = "Fonts/CozyBody.lnfont";
+	public const string Bold = "Fonts/CozyBold.lnfont";
+	public const string Display = "Fonts/CozyDisplay.lnfont";
 	readonly Scene _scene;
 	readonly List<Entity> _owned = [];
 	readonly List<UiButton> _buttons = [];
@@ -146,17 +157,20 @@ public sealed class Ui
 		_buttons.Clear();
 	}
 
-	Entity Make(string name, float x, float y)
+	Entity Make(string name, float x, float y, Entity parent = default)
 	{
 		var entity = _scene.CreateEntity(name);
+		if (parent.IsValid) entity.SetParent(parent, keepWorldTransform: false);
 		entity.Transform.Position = new Vector2(x, y);
-		_owned.Add(entity);
+		if (!parent.IsValid) _owned.Add(entity);
 		return entity;
 	}
 
 	public SpriteRenderer Box(float x, float y, float width, float height, Vector3 color, int order = 0, string texture = "Art/Pixel.png")
+		=> Sprite(Make("Box", x, y), width, height, color, order, texture);
+
+	SpriteRenderer Sprite(Entity entity, float width, float height, Vector3 color, int order, string texture)
 	{
-		var entity = Make("Box", x, y);
 		return entity.AddComponent<SpriteRenderer>(sprite =>
 		{
 			sprite.Texture = TextureAsset.FromPath(texture);
@@ -173,12 +187,36 @@ public sealed class Ui
 		return sprite;
 	}
 
-	public Label Text(string text, float x, float y, float size = 20, Vector3? color = null, bool centered = true, int order = 20)
+	internal UiSurface Surface(float x, float y, float width, float height, Skin style, int order)
+	{
+		var root = Make("Panel", x, y);
+		var parts = new SpriteRenderer[9];
+		var sizes = new Vector2[parts.Length];
+		float edge = MathF.Min(14, MathF.Min(width, height) / 3);
+		float[] xs = [-width / 2, -width / 2 + edge, width / 2 - edge, width / 2];
+		float[] ys = [-height / 2, -height / 2 + edge, height / 2 - edge, height / 2];
+		for (int row = 0; row < 3; row++)
+		for (int col = 0; col < 3; col++)
+		{
+			int index = row * 3 + col;
+			sizes[index] = new Vector2(xs[col + 1] - xs[col], ys[row + 1] - ys[row]);
+			var part = Make("Panel slice", (xs[col + 1] + xs[col]) / 2, (ys[row + 1] + ys[row]) / 2, root);
+			parts[index] = Sprite(part, sizes[index].X, sizes[index].Y, Vector3.One, order, UiSurface.Texture);
+		}
+		var surface = new UiSurface(root, parts, sizes);
+		surface.SetStyle(style);
+		return surface;
+	}
+
+	internal void Panel(float x, float y, float width, float height, int order = -5, bool inset = false)
+		=> Surface(x, y, width, height, inset ? Skin.Inset : Skin.Panel, order);
+
+	public Label Text(string text, float x, float y, float size = 20, Vector3? color = null, bool centered = true, int order = 20, string font = Font)
 	{
 		var entity = Make("Text", x, y);
 		var renderer = entity.AddComponent<TextRenderer>(label =>
 		{
-			label.SetAssetField("Font", Font);
+			label.SetAssetField("Font", font);
 			label.SetField("Size", size);
 			label.SetField("Color", color ?? Palette.Ink);
 			label.SetField("Centered", centered);
@@ -191,21 +229,54 @@ public sealed class Ui
 	public UiButton Button(string label, float x, float y, float width, float height, Action onClick, int key = 0, float textSize = 18)
 	{
 		var button = new UiButton { Center = new(x, y), Size = new(width, height), OnClick = onClick, Key = key };
-		button.Back = Box(x, y, width, height, Palette.Button, 10);
-		button.Text = Text(label, x, y - textSize * 0.35f, textSize, Palette.Ink, true, 12);
+		button.Back = Surface(x, y, width, height, Skin.Button, 10);
+		button.Text = Text(label, x, y, textSize, Palette.Ink, true, 12, Bold);
 		_buttons.Add(button);
 		return button;
 	}
 
-	internal Bar Bar(string caption, float x, float y, float width, float height = 14, float captionWidth = 110, Icon? icon = null)
+	internal UiButton IconButton(string label, AtlasCell icon, float x, float y, float width, float height, Action click,
+		int key = 0, string? hint = null, bool stacked = false, bool primary = false, Vector3? tint = null)
+	{
+		var button = Button(label, x, y, width, height, click, key, primary ? 29 : stacked ? 19 : 18);
+		button.Primary = primary;
+		float iconSize = stacked ? 28 : primary ? 30 : 20;
+		float iconX = stacked ? x : x - width / 2 + (primary ? 40 : 19);
+		Image(icon, iconX, y + (stacked ? 17 : 0), iconSize, iconSize, 13, tint);
+		button.Text.Entity.Transform.Position = new(x + (stacked ? 0 : 5), y - (stacked ? 7 : 0));
+		if (hint is not null)
+		{
+			float hintX = stacked ? x : x + width / 2 - (primary ? 32 : 16);
+			float hintY = stacked ? y - 24 : y;
+			Shortcut(hint, hintX, hintY);
+		}
+		return button;
+	}
+
+	internal void Shortcut(string hint, float x, float y)
+	{
+		if (Art.KeyPrompt(hint) is { } prompt)
+		{
+			float size = hint.Length > 1 ? 32 : 21;
+			Image(prompt, x, y, size, size, 14, Palette.Dim);
+			return;
+		}
+		float width = hint.Length == 1 ? 18 : 40;
+		Panel(x, y, width, 16, 12, inset: true);
+		Text(hint, x, y, 12, Palette.Dim, order: 14, font: Bold);
+	}
+
+	internal Bar Bar(string caption, float x, float y, float width, float height = 14, float captionWidth = 110, Icon? icon = null, bool showValue = false)
 	{
 		if (icon is { } glyph) Image(Art.Hud(glyph), x + 10, y, 20, 20, 20);
-		var label = Text(caption, x + (icon is null ? 0 : 29), y - 6, 15, Palette.Dim, false, 20);
+		var label = Text(caption, x + (icon is null ? 0 : 25), y, 17, Palette.Ink, false);
 		float left = x + captionWidth;
-		float barWidth = width - captionWidth;
-		Box(left + barWidth / 2, y, barWidth, height, Palette.PanelDark, 4);
-		var fill = Box(left + barWidth / 2, y, barWidth, height, Palette.Good, 5);
-		return new Bar(fill, _owned[^1], left, barWidth, height, label);
+		float barWidth = width - captionWidth - (showValue ? 46 : 0);
+		const string barTexture = "Art/UiBar.png";
+		Box(left + barWidth / 2, y, barWidth, height, new Vector3(0.38f, 0.26f, 0.40f), 4, barTexture);
+		var fill = Box(left + barWidth / 2, y, barWidth, height, Palette.Good, 5, barTexture);
+		var number = showValue ? Text("", x + width - 19, y, 15, Palette.Dim, font: Bold) : null;
+		return new Bar(fill, left, barWidth, height, label, number);
 	}
 
 	/// <summary>Logical pointer position and a press edge shared by every Ui in the frame.</summary>

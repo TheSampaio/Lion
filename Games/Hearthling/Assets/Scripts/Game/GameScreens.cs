@@ -19,7 +19,7 @@ public sealed class GamesScreen : Screen
 		Entry("Treat Catch", "Catch treats, dodge pebbles. 45 seconds.", "treat_catch", 140, () => new TreatCatchScreen());
 		Entry("Memory Pairs", "Find the six pairs within a minute.", "memory_pairs", 50, () => new MemoryPairsScreen());
 		var b = Sim.Catalog.Balance;
-		Ui.Box(0, -60, 900, 70, Palette.Panel, -5);
+		Ui.Panel(0, -60, 900, 70);
 		Ui.Text($"Part-time job: {b.WorkHours:0} h for {b.WorkPay} coins. Adults, once a day.", -420, -66, 15, Palette.Ink, centered: false);
 		Ui.Button("WORK", 360, -60, 140, 40, () => App.Act(Sim.StartWork()), Keys.Letter('J'), 16);
 		_workStatus = Ui.Text("", 0, -110, 14, Palette.Dim);
@@ -50,7 +50,7 @@ public sealed class GamesScreen : Screen
 
 	void Entry(string title, string blurb, string id, float y, Func<Screen> make)
 	{
-		Ui.Box(0, y, 900, 70, Palette.Panel, -5);
+		Ui.Panel(0, y, 900, 70);
 		Ui.Text(title, -420, y + 4, 20, Palette.Accent, centered: false);
 		Ui.Text($"{blurb}  Best {Sim.State.Best.GetValueOrDefault(id)}", -420, y - 22, 14, Palette.Dim, centered: false);
 		Ui.Button("PLAY", 360, y, 140, 40, () =>

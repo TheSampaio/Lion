@@ -22,10 +22,13 @@ namespace Lion
 
 		LION_API const Reference<Texture>& GetTexture() const { return mTexture; }
 		LION_API bool GetGlyph(uint32 codepoint, BitmapGlyph& glyph) const;
+		LION_API bool GetTextGlyph(uint32 codepoint, BitmapGlyph& glyph, float32& advance) const;
 		LION_API float32 GetAdvance() const { return mAdvance; }
+		LION_API bool HasGlyphAdvances() const { return !mGlyphAdvances.empty(); }
 		LION_API float32 GetLineHeight() const { return mLineHeight; }
 
 	private:
+		bool FindGlyph(uint32 codepoint, BitmapGlyph& glyph, float32& advance) const;
 		Reference<Texture> mTexture;
 		std::vector<uint32> mCodepoints;
 		int32 mColumns = 1;
@@ -34,5 +37,7 @@ namespace Lion
 		float32 mGlyphHeight = 1.0f;
 		float32 mAdvance = 1.0f;
 		float32 mLineHeight = 1.0f;
+		std::vector<float32> mGlyphAdvances;
+		bool mCaseSensitive = false;
 	};
 }

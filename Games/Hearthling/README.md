@@ -9,6 +9,9 @@ Each species has an illustrated sprite sheet with idle, closed-eye, happy and ea
 combines these poses with continuous breathing, movement and growth, along with the pet's chosen coat,
 markings, eye color, and accessories. The house interiors, minigames, and HUD use shared texture atlases.
 
+The interface uses Lato and Alice bitmap atlases, Kenney Input Prompts for keyboard hints, and selected
+Material Design Icons from Lion's existing icon library. License texts are included beside the atlases.
+
 | Document | Content |
 | --- | --- |
 | [GDD](Docs/GDD.md) | The design: pet, needs, illness, life cycle, autonomy, economy, screens |

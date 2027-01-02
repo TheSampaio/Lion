@@ -31,6 +31,8 @@ public sealed class App : Behaviour
 	SaveStore _store = null!;
 	Screen? _current;
 	Label _top = null!, _coins = null!, _toast = null!;
+	Label _day = null!, _clock = null!, _weather = null!, _generation = null!;
+	UiSurface _toastBack = null!;
 	double _saveTimer;
 	float _toastTimer;
 	int _noticeSerial;
@@ -44,7 +46,7 @@ public sealed class App : Behaviour
 		if (!Application.IsEditor)
 		{
 			Window.Title = "Hearthling";
-			Window.BackgroundColor = new Vector3(0.12f, 0.09f, 0.16f);
+			Window.BackgroundColor = Palette.PanelDark;
 			Window.ShowFrameStats = false;
 			Window.SetResizable(true);
 		}
@@ -77,17 +79,35 @@ public sealed class App : Behaviour
 		_chrome = new Ui(World, 400);
 		ScreenUi = new Ui(World, 0);
 		OverlayUi = new Ui(World, 300);
-		_chrome.Box(0, 342, 1280, 36, Palette.PanelDark, 0);
-		_top = _chrome.Text("", -620, 334, 18, Palette.Ink, centered: false);
-		_chrome.Image(Art.Hud(Icon.Coin), 470, 342, 26, 26, 20);
-		_coins = _chrome.Text("", 490, 334, 18, Palette.Warn, centered: false);
-		_toast = _chrome.Text("", 0, -352, 18, Palette.Ink);
+		var shell = new Ui(World, -100);
+		shell.Panel(0, 0, 1264, 710);
+		shell.Box(0, 35, 1240, 600, Vector3.One, 0, "Art/UiGlow.png");
+		_chrome.Panel(0, 338, 1244, 34, 0, inset: true);
+		_chrome.Image(Art.Symbol(Glyph.Fire), -595, 338, 25, 25, 20, Palette.Accent);
+		_chrome.Text("Hearthling", -577, 338, 24, Palette.Accent, centered: false, font: Ui.Display);
+		_top = _chrome.Text("", -407, 338, 18, Palette.Ink, centered: false, font: Ui.Bold);
+		_day = ChromeStat(Glyph.Calendar, -108);
+		_clock = ChromeStat(Glyph.Clock, 14);
+		_weather = ChromeStat(Glyph.Weather, 140);
+		_generation = ChromeStat(Glyph.Sprout, 303);
+		_chrome.Panel(533, 338, 163, 30, 3);
+		_chrome.Image(Art.Hud(Icon.Coin), 474, 338, 23, 23, 20);
+		_coins = _chrome.Text("", 493, 338, 18, Palette.Warn, centered: false, font: Ui.Bold);
+		_toastBack = _chrome.Surface(0, -345, 760, 21, Skin.Inset, 0);
+		_toastBack.Entity.SetVisible(false);
+		_toast = _chrome.Text("", 0, -345, 16, Palette.Ink);
 
 		var daily = Sim.ClaimDaily(DateOnly.FromDateTime(DateTime.Now));
 		if (daily.Ok) ShowToast("Daily allowance " + daily.Message, true);
 		if (loaded.Source != LoadSource.Save) ShowToast(loaded.Message, false);
 		Show(Sim.Pet is null ? new CreateScreen() : Sim.Pet.Dead ? new MemorialScreen() : new HomeScreen());
 		Save();
+	}
+
+	Label ChromeStat(Glyph icon, float x)
+	{
+		_chrome.Image(Art.Symbol(icon), x, 338, 20, 20, 20, Palette.Accent);
+		return _chrome.Text("", x + 16, 338, 17, Palette.Dim, centered: false);
 	}
 
 	public override void OnUpdate(float deltaTime)
@@ -128,7 +148,12 @@ public sealed class App : Behaviour
 		}
 
 		_toastTimer -= deltaTime;
-		if (_toastTimer <= 0 && Toast.Length > 0) { Toast = ""; _toast.Set(""); }
+		if (_toastTimer <= 0 && Toast.Length > 0)
+		{
+			Toast = "";
+			_toast.Set("");
+			_toastBack.Entity.SetVisible(false);
+		}
 		RefreshChrome();
 
 		_saveTimer += deltaTime;
@@ -144,18 +169,22 @@ public sealed class App : Behaviour
 	{
 		var pet = Sim.Pet;
 		Coins = Sim.State.Coins;
-		_coins.Set($"COINS {Coins}");
-		if (pet is null) { _top.Set("HEARTHLING"); Stage = ""; return; }
+		_coins.Set($"Coins {Coins}");
+		string clock = TimeSpan.FromSeconds(Sim.TimeOfDay).ToString(@"hh\:mm");
+		_day.Set($"Day {Math.Max(1, Math.Floor(Sim.AgeDays) + 1)}");
+		_clock.Set(clock);
+		_weather.Set(Sim.Weather.Name);
+		_generation.Set($"Gen {Sim.State.Generation}");
+		if (pet is null) { _top.Set(""); Stage = ""; return; }
 		Stage = pet.Stage.ToString();
 		Mood = Sim.Mood(pet);
 		Health = pet.Health;
 		Activity = pet.Current?.Name ?? "";
 		var signals = Sim.Signals();
 		Signal = signals.Count > 0 ? signals[0] : "";
-		string clock = TimeSpan.FromSeconds(Sim.TimeOfDay).ToString(@"hh\:mm");
 		_top.Set(pet.Dead
 			? $"{pet.Name} - in memory"
-			: $"{pet.Name}  {Sim.Catalog.SpeciesOf(pet.Species).Name} {pet.Stage}  DAY {Math.Floor(Sim.AgeDays) + 1}  {clock}  {Sim.Weather.Name}  GEN {Sim.State.Generation}");
+			: $"{pet.Name}  /  {Sim.Catalog.SpeciesOf(pet.Species).Name}");
 	}
 
 	public void ShowToast(string message, bool ok)
@@ -163,6 +192,7 @@ public sealed class App : Behaviour
 		if (string.IsNullOrEmpty(message)) return;
 		Toast = message;
 		_toast.Set(message);
+		_toastBack.Entity.SetVisible(true);
 		_toast.Color(ok ? Palette.Ink : Palette.Warn);
 		_toastTimer = 4;
 	}
@@ -235,28 +265,29 @@ public abstract class Screen
 		Build();
 	}
 
-	static readonly (string Label, int Key, Func<Screen> Make)[] Destinations =
+	static readonly (string Label, Glyph Icon, int Key, Func<Screen> Make)[] Destinations =
 	[
-		("HOME", Keys.Escape, () => new HomeScreen()),
-		("SHOP 1", Keys.Digit(1), () => new ShopScreen()),
-		("ITEMS 2", Keys.Digit(2), () => new ItemsScreen()),
-		("WARDROBE 3", Keys.Digit(3), () => new WardrobeScreen()),
-		("VET 4", Keys.Digit(4), () => new VetScreen()),
-		("GAMES 5", Keys.Digit(5), () => new GamesScreen()),
-		("STATUS 6", Keys.Digit(6), () => new StatusScreen()),
-		("SETTINGS 7", Keys.Digit(7), () => new SettingsScreen()),
+		("Home", Glyph.Home, Keys.Escape, () => new HomeScreen()),
+		("Shop", Glyph.Shop, Keys.Digit(1), () => new ShopScreen()),
+		("Items", Glyph.Bag, Keys.Digit(2), () => new ItemsScreen()),
+		("Wardrobe", Glyph.Shirt, Keys.Digit(3), () => new WardrobeScreen()),
+		("Vet", Glyph.Meds, Keys.Digit(4), () => new VetScreen()),
+		("Games", Glyph.Games, Keys.Digit(5), () => new GamesScreen()),
+		("Status", Glyph.Chart, Keys.Digit(6), () => new StatusScreen()),
+		("Settings", Glyph.Settings, Keys.Digit(7), () => new SettingsScreen()),
 	];
 
 	protected void NavBar()
 	{
 		float x = -546;
-		foreach (var (label, key, make) in Destinations)
+		foreach (var (label, icon, key, make) in Destinations)
 		{
-			var button = Ui.Button(label, x, 300, 148, 34, () => App.Show(make()), key, 14);
-			button.Toggled = make().Name == Name;
+			var button = Ui.IconButton(label, Art.Symbol(icon), x, 294, 146, 40, () => App.Show(make()),
+				key, key == Keys.Escape ? null : ((char)key).ToString(), tint: Palette.Accent);
+			button.Toggled = label == Name;
 			x += 156;
 		}
 	}
 
-	protected void Title(string text, float y = 255) => Ui.Text(text, 0, y, 26, Palette.Accent);
+	protected void Title(string text, float y = 255) => Ui.Text(text, 0, y, 34, Palette.Accent, font: Ui.Display);
 }

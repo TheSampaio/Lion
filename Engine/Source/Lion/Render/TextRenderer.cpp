@@ -61,7 +61,8 @@ namespace Lion
 			position.x + scaledOffset.x * cosine - scaledOffset.y * sine,
 			position.y + scaledOffset.x * sine + scaledOffset.y * cosine);
 		const float32 glyphScale = mSize / std::max(mFont->GetLineHeight(), 1.0f);
-		const float32 advance = (mFont->GetAdvance() + mSpacing) * glyphScale * ownerScale.x;
+		const float32 horizontalScale = glyphScale * ownerScale.x;
+		const bool proportional = mFont->HasGlyphAdvances();
 		const float32 lineHeight = mFont->GetLineHeight() * glyphScale * ownerScale.y;
 
 		size_t glyphIndex = 0;
@@ -73,8 +74,10 @@ namespace Lion
 			const auto lineFound = std::find(mCodepoints.begin() + lineStart, mCodepoints.end(), '\n');
 			const size_t lineEnd = static_cast<size_t>(std::distance(mCodepoints.begin(), lineFound));
 			const size_t length = lineEnd - lineStart;
-			const float32 width = length > 0 ? advance * static_cast<float32>(length - 1) : 0.0f;
-			float32 x = origin.x - (mCentered ? width * 0.5f : 0.0f);
+			const float32 spacing = length > 0 ? mSpacing * static_cast<float32>(length - 1) : 0.0f;
+			const float32 width = mGlyphPositions[lineEnd] - mGlyphPositions[lineStart] + spacing;
+			const float32 leftInset = proportional ? 0.0f : mFont->GetAdvance() * 0.5f;
+			const float32 alignment = mCentered ? width * 0.5f : leftInset;
 
 			for (size_t index = lineStart; index < lineStart + length; ++index)
 			{
@@ -82,10 +85,10 @@ namespace Lion
 				{
 					Sprite* glyph = mGlyphs[glyphIndex++].get();
 					if (!glyph)
-					{
-						x += advance;
 						continue;
-					}
+					const float32 center = (mGlyphPositions[index] + mGlyphPositions[index + 1]) * 0.5f;
+					const float32 offset = center - mGlyphPositions[lineStart] + mSpacing * static_cast<float32>(index - lineStart);
+					const float32 x = origin.x + (offset - alignment) * horizontalScale;
 					glyph->SetOrder(mOrder);
 					glyph->SetColor(mColor);
 					glyph->Draw(
@@ -95,7 +98,6 @@ namespace Lion
 						owner.GetId());
 				}
 
-				x += advance;
 			}
 
 			if (lineFound == mCodepoints.end())
@@ -121,6 +123,7 @@ namespace Lion
 	void TextRenderer::Rebuild()
 	{
 		mGlyphs.clear();
+		mGlyphPositions.clear();
 		mCodepoints = Utf8::Decode(mText);
 		mBuiltText = mText;
 		mBuiltFontPath = mFontPath;
@@ -130,15 +133,19 @@ namespace Lion
 			return;
 
 		mGlyphs.reserve(mCodepoints.size());
+		mGlyphPositions.reserve(mCodepoints.size() + 1);
+		mGlyphPositions.push_back(0.0f);
 
 		for (const uint32 codepoint : mCodepoints)
 		{
+			BitmapGlyph glyphInfo;
+			float32 advance;
+			const bool found = mFont->GetTextGlyph(codepoint, glyphInfo, advance);
+			mGlyphPositions.push_back(mGlyphPositions.back() + advance);
 			if (codepoint == ' ' || codepoint == '\n')
 				continue;
 
-			BitmapGlyph glyphInfo;
-
-			if (!mFont->GetGlyph(Utf8::ToUpper(codepoint), glyphInfo))
+			if (!found)
 			{
 				mGlyphs.push_back(nullptr);
 				continue;

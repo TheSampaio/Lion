@@ -33,7 +33,7 @@ public abstract class ListScreen : Screen
 		float y = 170;
 		foreach (string id in entries.Skip(Page * PageSize).Take(PageSize))
 		{
-			Ui.Box(0, y, 1240, 44, Palette.Panel, -5);
+			Ui.Panel(0, y, 1240, 44);
 			Row(id, y);
 			y -= 50;
 		}
@@ -85,13 +85,13 @@ public sealed class ShopScreen : ListScreen
 
 	protected override void Row(string id, float y)
 	{
-		Ui.Text(Sim.NameOf(id), -600, y - 7, 18, Palette.Ink, centered: false);
-		Ui.Text(Info(id), -330, y - 6, 14, Palette.Dim, centered: false);
-		Ui.Text($"{Sim.PriceOf(id)}", 250, y - 7, 18, Palette.Warn);
-		Ui.Text(Owned(id), 340, y - 6, 15, Palette.Good);
+		Ui.Text(Sim.NameOf(id), -600, y, 19, Palette.Ink, centered: false, font: Ui.Bold);
+		Ui.Text(Info(id), -330, y, 16, Palette.Dim, centered: false);
+		Ui.Text($"{Sim.PriceOf(id)}", 250, y, 18, Palette.Warn);
+		Ui.Text(Owned(id), 340, y, 16, Palette.Good);
 		string item = id;
-		Ui.Button("BUY", 450, y, 100, 34, () => App.Act(Sim.Buy(item)), 0, 15);
-		Ui.Button("SELL", 565, y, 100, 34, () => App.Act(Sim.Sell(item)), 0, 15).Enabled = Owned(id).Length > 0;
+		Ui.Button("Buy", 450, y, 100, 34, () => App.Act(Sim.Buy(item)), 0, 17);
+		Ui.Button("Sell", 565, y, 100, 34, () => App.Act(Sim.Sell(item)), 0, 17).Enabled = Owned(id).Length > 0;
 	}
 }
 
@@ -111,9 +111,9 @@ public sealed class ItemsScreen : ListScreen
 
 	protected override void Row(string id, float y)
 	{
-		Ui.Text(Sim.NameOf(id), -600, y - 7, 18, Palette.Ink, centered: false);
-		Ui.Text(Info(id), -330, y - 6, 14, Palette.Dim, centered: false);
-		Ui.Text(Owned(id), 250, y - 6, 15, Palette.Good);
+		Ui.Text(Sim.NameOf(id), -600, y, 19, Palette.Ink, centered: false, font: Ui.Bold);
+		Ui.Text(Info(id), -330, y, 16, Palette.Dim, centered: false);
+		Ui.Text(Owned(id), 250, y, 16, Palette.Good);
 		string item = id;
 		var def = Sim.Catalog.FindItem(id);
 		void Button(string label, float x, Func<Outcome> act) => Ui.Button(label, x, y, 110, 34, () => App.Act(act()), 0, 14);
@@ -139,13 +139,13 @@ public sealed class ItemsScreen : ListScreen
 				Button("BATHE", 450, () => Sim.Command(CommandKind.Bathe, item));
 				break;
 			case ItemCategory.Toy:
-				Ui.Text($"{Sim.Home.Durability.GetValueOrDefault(id)} plays left", 340, y - 6, 14, Palette.Dim);
+				Ui.Text($"{Sim.Home.Durability.GetValueOrDefault(id)} plays left", 340, y, 16, Palette.Dim);
 				Button("PLAY", 450, () => Sim.Command(CommandKind.Play, item));
 				break;
 			case ItemCategory.Furniture:
 				bool placed = Sim.Home.Placed.Contains(id);
 				Button(placed ? "STORE" : "PLACE", 450, () => placed ? Sim.Remove(item) : Sim.Place(item));
-				if (placed) Ui.Text("placed", 340, y - 6, 14, Palette.Good);
+				if (placed) Ui.Text("placed", 340, y, 16, Palette.Good);
 				break;
 			case ItemCategory.Clothing:
 				bool worn = Sim.Pet?.Equipped.ContainsValue(id) == true;

@@ -36,6 +36,12 @@ namespace Lion
 			font->mGlyphHeight = std::max(descriptor.value("glyphHeight", 1.0f), 1.0f);
 			font->mAdvance = std::max(descriptor.value("advance", font->mGlyphWidth), 0.0f);
 			font->mLineHeight = std::max(descriptor.value("lineHeight", font->mGlyphHeight), 1.0f);
+			font->mCaseSensitive = descriptor.value("caseSensitive", false);
+			font->mGlyphAdvances = descriptor.value("glyphAdvances", std::vector<float32>());
+			if (!font->mGlyphAdvances.empty() && (font->mGlyphAdvances.size() != font->mCodepoints.size() ||
+				std::any_of(font->mGlyphAdvances.begin(), font->mGlyphAdvances.end(),
+					[](float32 advance) { return !std::isfinite(advance) || advance < 0; })))
+				throw std::invalid_argument("glyphAdvances must specify one nonnegative advance per character");
 
 			const std::string texturePath = descriptor.value("texture", std::string());
 			font->mTexture = texturePath.empty() ? nullptr : Asset::LoadTexture(texturePath, texturePath);
@@ -59,6 +65,18 @@ namespace Lion
 
 	bool BitmapFont::GetGlyph(uint32 codepoint, BitmapGlyph& glyph) const
 	{
+		float32 advance;
+		return FindGlyph(codepoint, glyph, advance);
+	}
+
+	bool BitmapFont::GetTextGlyph(uint32 codepoint, BitmapGlyph& glyph, float32& advance) const
+	{
+		return FindGlyph(mCaseSensitive ? codepoint : Utf8::ToUpper(codepoint), glyph, advance);
+	}
+
+	bool BitmapFont::FindGlyph(uint32 codepoint, BitmapGlyph& glyph, float32& advance) const
+	{
+		advance = mAdvance;
 		const auto found = std::find(mCodepoints.begin(), mCodepoints.end(), codepoint);
 
 		if (found == mCodepoints.end())
@@ -79,6 +97,8 @@ namespace Lion
 		glyph.uvMinimum = Vector(left, bottom);
 		glyph.uvMaximum = Vector(right, top);
 		glyph.size = Size(mGlyphWidth, mGlyphHeight);
+		if (!mGlyphAdvances.empty())
+			advance = mGlyphAdvances[index];
 		return true;
 	}
 }

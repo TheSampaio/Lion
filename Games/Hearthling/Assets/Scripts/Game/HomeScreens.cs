@@ -28,9 +28,15 @@ public sealed class HomeScreen : Screen
 		_needs.Clear();
 		_shownMess = -1;
 		NavBar();
-		Ui.Image(Art.Scene(Art.House(Sim.Home.House)), -150, 10, 940, 500, -20);
-		Ui.Box(486, 10, 288, 500, Palette.Panel, -20);
-		Ui.Text(Sim.Catalog.House(Sim.Home.House).Name, -150, 238, 16, Palette.Dim);
+		Ui.Panel(-161, -2, 918, 520, -23);
+		Ui.Image(Art.Scene(Art.House(Sim.Home.House)), -161, 4, 905, 496, -20);
+		Ui.Panel(465, 103, 320, 310, -20);
+		Ui.Panel(465, -153, 320, 190, -20);
+		Header("Needs & mood", Glyph.Heart, 235);
+		Header("Care summary", Glyph.Book, -87);
+		Ui.Panel(-477, 226, 228, 33, -15, inset: true);
+		Ui.Image(Art.Symbol(Glyph.Home), -569, 226, 20, 20, 20, Palette.Accent);
+		Ui.Text(Sim.Catalog.House(Sim.Home.House).Name, -549, 226, 19, centered: false, font: Ui.Bold);
 
 		Furniture(FurnitureRole.Bed, BedX, -200, 140, 44);
 		Furniture(FurnitureRole.Bowl, BowlX, -215, 64, 26);
@@ -46,45 +52,64 @@ public sealed class HomeScreen : Screen
 		for (int i = 0; i < _messMarks.Length; i++)
 			_messMarks[i] = Ui.Image(Art.Hud(Icon.Pebble), 110 + i * 32, -233, 24, 13, -10, new(0.70f, 0.51f, 0.34f)).Entity;
 
-		_identity = Ui.Text("", -150, 205, 22, Palette.Ink);
-		_status = Ui.Text("", -150, 178, 16, Palette.Dim);
-		_activity = Ui.Text("", -150, 145, 18, Palette.Ink);
-		_signal = Ui.Text("", -150, 115, 18, Palette.Warn);
+		_identity = Ui.Text("", -152, 196, 33, Palette.Ink, font: Ui.Display);
+		_status = Ui.Text("", -152, 167, 19, Palette.Dim);
+		_activity = Ui.Text("", -152, 139, 20, Palette.Ink, font: Ui.Bold);
+		_signal = Ui.Text("", -152, 113, 18, Palette.Warn);
 
-		float y = 250;
+		float y = 203;
 		foreach (Need need in Enum.GetValues<Need>())
 		{
-			_needs.Add((need, Ui.Bar(need.ToString(), 355, y, 260, captionWidth: 128, icon: NeedIcons[(int)need])));
-			y -= 28;
+			_needs.Add((need, Ui.Bar(need.ToString(), 323, y, 286, 12, 111, NeedIcons[(int)need], showValue: true)));
+			y -= 24;
 		}
-		y -= 8;
-		_mood = Ui.Bar("Mood", 355, y, 260, captionWidth: 128, icon: Icon.Mood); y -= 28;
-		_healthBar = Ui.Bar("Health", 355, y, 260, captionWidth: 128, icon: Icon.Health); y -= 34;
-		_health = Ui.Text("", 355, y, 14, Palette.Ink, centered: false); y -= 24;
-		_supplies = Ui.Text("", 355, y, 13, Palette.Dim, centered: false);
-		_mess = Ui.Text("", 355, y - 22, 13, Palette.Dim, centered: false);
+		Ui.Box(466, 21, 282, 1, new(0.47f, 0.30f, 0.42f), 3);
+		y -= 5;
+		_mood = Ui.Bar("Mood", 323, y, 286, 12, 111, Icon.Mood, showValue: true);
+		_healthBar = Ui.Bar("Health", 323, y - 24, 286, 12, 111, Icon.Health, showValue: true);
+		_health = CareLine(Icon.Health, -125);
+		_supplies = CareLine(Icon.Thirst, -159);
+		_mess = CareLine(Icon.Bladder, -193);
 
 		float x = -560;
-		void Action(string label, int key, Action click) { Ui.Button(label, x, -295, 128, 40, click, key, 15); x += 140; }
-		Action("FEED F", Keys.Letter('F'), () => Pick("Feed", [ItemCategory.Food, ItemCategory.Snack], id => App.Act(Sim.Command(CommandKind.Feed, id))));
-		Action("DRINK D", Keys.Letter('D'), () => Pick("Drink", [ItemCategory.Drink], id => App.Act(Sim.Command(CommandKind.Drink, id))));
-		Action("PET P", Keys.Letter('P'), () => App.Act(Sim.Command(CommandKind.Pet)));
-		Action("PLAY G", Keys.Letter('G'), PickToy);
-		Action("BATHE B", Keys.Letter('B'), () => Pick("Bathe with", [ItemCategory.Hygiene], id => App.Act(Sim.Command(CommandKind.Bathe, id))));
-		Action("CLEAN C", Keys.Letter('C'), () => App.Act(Sim.Clean()));
-		_sleep = Ui.Button("SLEEP S", x, -295, 128, 40, () => App.Act(Sim.Pet!.Asleep ? Sim.Wake() : Sim.Sleep()), Keys.Letter('S'), 15); x += 140;
-		Action("MEDS M", Keys.Letter('M'), () => Pick("Give medicine", [ItemCategory.Medicine], id => App.Act(Sim.GiveMedicine(id))));
-		Action("FILL W", Keys.Letter('W'), FillBowls);
+		UiButton Action(string label, char key, AtlasCell icon, Action click, Vector3? tint = null)
+		{
+			var button = Ui.IconButton(label, icon, x, -298, 132, 65, click, Keys.Letter(key), key.ToString(), stacked: true, tint: tint);
+			x += 140;
+			return button;
+		}
+		Action("Feed", 'F', Art.Furniture(1), () => Pick("Feed", [ItemCategory.Food, ItemCategory.Snack], id => App.Act(Sim.Command(CommandKind.Feed, id))));
+		Action("Drink", 'D', Art.Hud(Icon.Thirst), () => Pick("Drink", [ItemCategory.Drink], id => App.Act(Sim.Command(CommandKind.Drink, id))));
+		Action("Pet", 'P', Art.Symbol(Glyph.Hand), () => App.Act(Sim.Command(CommandKind.Pet)), Palette.Accent);
+		Action("Play", 'G', Art.Hud(Icon.Fun), PickToy);
+		Action("Bathe", 'B', Art.Hud(Icon.Hygiene), () => Pick("Bathe with", [ItemCategory.Hygiene], id => App.Act(Sim.Command(CommandKind.Bathe, id))));
+		Action("Clean", 'C', Art.Symbol(Glyph.Broom), () => App.Act(Sim.Clean()), Palette.Accent);
+		_sleep = Action("Sleep", 'S', Art.Symbol(Glyph.Moon), () => App.Act(Sim.Pet!.Asleep ? Sim.Wake() : Sim.Sleep()), new(0.90f, 0.78f, 1));
+		Action("Meds", 'M', Art.Symbol(Glyph.Meds), () => Pick("Give medicine", [ItemCategory.Medicine], id => App.Act(Sim.GiveMedicine(id))), new(1, 0.70f, 0.71f));
+		Action("Fill bowls", 'W', Art.Symbol(Glyph.WateringCan), FillBowls, new(0.64f, 0.87f, 0.95f));
 
-		_pet ??= new PetView(App.World) { BaseY = FloorY, TargetX = -100 };
+		_pet ??= new PetView(App.World) { BaseY = FloorY, TargetX = -160, PresentationScale = 1.15f };
 		if (App.Away is { } away) ShowAway(away);
+	}
+
+	void Header(string title, Glyph glyph, float y)
+	{
+		Ui.Image(Art.Symbol(glyph), 338, y, 22, 22, 20, Palette.Accent);
+		Ui.Text(title, 359, y, 22, Palette.Accent, centered: false, font: Ui.Display);
+		Ui.Box(466, y - 16, 282, 1, new(0.47f, 0.30f, 0.42f), 3);
+	}
+
+	Label CareLine(Icon icon, float y)
+	{
+		Ui.Image(Art.Hud(icon), 338, y, 23, 23, 20);
+		return Ui.Text("", 360, y, 18, Palette.Ink, centered: false);
 	}
 
 	void Furniture(FurnitureRole role, float x, float y, float w, float h)
 	{
 		if (Sim.PlacedFor(role) is not { } id) return;
 		Ui.Image(Art.Furniture((int)role - (int)FurnitureRole.Bed), x, y, w, h, -12);
-		Ui.Text(Sim.NameOf(id), x, -253, 12, Palette.Dim);
+		Ui.Text(Sim.NameOf(id), x, -253, 15, Palette.Ink);
 	}
 
 	void FillBowls()
@@ -115,8 +140,8 @@ public sealed class HomeScreen : Screen
 		ui.Clear();
 		int rows = Math.Min(options.Count, 10);
 		float height = 110 + rows * 44;
-		ui.Box(-150, 0, 420, height, Palette.PanelDark, 0);
-		ui.Text(title, -150, height / 2 - 40, 22, Palette.Accent);
+		ui.Panel(-150, 0, 420, height, 0);
+		ui.Text(title, -150, height / 2 - 40, 30, Palette.Accent, font: Ui.Display);
 		float y = height / 2 - 80;
 		foreach (var (id, label) in options.Take(rows))
 		{
@@ -131,8 +156,8 @@ public sealed class HomeScreen : Screen
 	{
 		var ui = App.OverlayUi;
 		ui.Clear();
-		ui.Box(-150, 20, 560, 300, Palette.PanelDark, 0);
-		ui.Text("While you were away", -150, 140, 24, Palette.Accent);
+		ui.Panel(-150, 20, 560, 300, 0);
+		ui.Text("While you were away", -150, 140, 30, Palette.Accent, font: Ui.Display);
 		var time = TimeSpan.FromSeconds(away.Seconds);
 		ui.Text($"{(int)time.TotalHours} h {time.Minutes} min passed", -150, 100, 18);
 		ui.Text($"Meals {away.Meals}  Drinks {away.Drinks}  Accidents {away.Accidents}", -150, 64, 18);
@@ -204,7 +229,7 @@ public sealed class HomeScreen : Screen
 			_shownMess = Sim.Home.Mess;
 			for (int i = 0; i < _messMarks.Length; i++) _messMarks[i].SetVisible(i < _shownMess);
 		}
-		_sleep.Text.Set(pet.Asleep ? "WAKE S" : "SLEEP S");
+		_sleep.Text.Set(pet.Asleep ? "Wake" : "Sleep");
 		_sleep.Enabled = !egg;
 	}
 }
@@ -229,43 +254,63 @@ public sealed class CreateScreen : Screen
 		_traitButtons.Clear();
 		var catalog = Sim.Catalog;
 		if (_name.Length == 0) _name = Sim.RandomName();
-		Title(Sim.Pet is { Dead: true } ? $"Generation {Sim.State.Generation + 1}: a new egg" : "A new Hearthling", 300);
+		Title(Sim.Pet is { Dead: true } ? $"A new egg for generation {Sim.State.Generation + 1}" : "Create a new Hearthling", 273);
+		Ui.Image(Art.Symbol(Glyph.Spark), -276, 272, 19, 19, 20, Palette.Accent);
+		Ui.Image(Art.Symbol(Glyph.Spark), 276, 272, 19, 19, 20, Palette.Accent);
+		Ui.Panel(-422, 23, 390, 410);
+		Section("Customize", Glyph.Feather, -590, 199);
+		Ui.Panel(421, 103, 398, 250);
+		Section("Personality (up to 3)", Glyph.Heart, 246, 199);
+		Ui.Panel(421, -135, 398, 198);
+		Section("Species summary", Glyph.Book, 246, -66);
+		Ui.Box(0, 7, 535, 438, Vector3.One, -17, "Art/UiGlow.png");
+		Ui.Box(0, -144, 310, 55, new(0.29f, 0.17f, 0.28f), -14, "Art/Circle.png");
+		Ui.Box(0, -138, 279, 43, new(0.68f, 0.39f, 0.36f), -13, "Art/Circle.png");
+		Ui.Box(0, -136, 250, 32, new(0.46f, 0.28f, 0.34f), -12, "Art/Circle.png");
+		Ui.Image(Art.Symbol(Glyph.Spark), -143, 82, 23, 23, 20, Palette.Accent);
+		Ui.Image(Art.Symbol(Glyph.Spark), 132, 136, 18, 18, 20, Palette.Accent);
 
-		float y = 220;
+		float y = 149;
 		Row("Species", ref y, () => catalog.Species[_species].Name, d => _species = Wrap(_species + d, catalog.Species.Count));
-		Ui.Text("Name", -560, y - 6, 16, Palette.Dim, centered: false);
-		Ui.Box(-330, y, 220, 34, Palette.PanelDark, 0);
-		_nameLabel = Ui.Text("", -330, y - 8, 20);
-		Ui.Button("RANDOM", -150, y, 110, 34, () => _name = Sim.RandomName(), 0, 14);
-		y -= 56;
+		Ui.Text("Name", -590, y, 20, Palette.Dim, centered: false);
+		Ui.Panel(-426, y, 135, 36, 0, inset: true);
+		_nameLabel = Ui.Text("", -426, y, 21, font: Ui.Bold);
+		Ui.IconButton("Random", Art.Symbol(Glyph.Dice), -299, y, 100, 36, () => _name = Sim.RandomName(), tint: Palette.Accent);
+		y -= 49;
 		Row("Coat", ref y, () => PetView.CoatNames[_coat], d => _coat = Wrap(_coat + d, Simulation.CoatCount));
 		Row("Pattern", ref y, () => PetView.PatternNames[_pattern], d => _pattern = Wrap(_pattern + d, Simulation.PatternCount));
 		Row("Eyes", ref y, () => PetView.EyeNames[_eyes], d => _eyes = Wrap(_eyes + d, Simulation.EyeCount));
 		Row("Build", ref y, () => PetView.BuildNames[_build], d => _build = Wrap(_build + d, Simulation.BuildCount));
-		Ui.Text("Type a name. Arrows change the species.", -380, y, 14, Palette.Dim);
+		Ui.Text("Type your pet's name. Use the arrow keys\nto browse species.", -589, y - 3, 17, Palette.Dim, centered: false);
 
-		Ui.Text("Personality: up to 3", 380, 230, 18, Palette.Accent);
 		for (int i = 0; i < catalog.Traits.Count; i++)
 		{
 			var trait = catalog.Traits[i];
-			float tx = 260 + (i % 3) * 125, ty = 190 - (i / 3) * 46;
-			var button = Ui.Button(trait.Name, tx, ty, 118, 38, () => ToggleTrait(trait.Id), 0, 14);
+			float tx = 294 + (i % 3) * 127, ty = 153 - (i / 3) * 44;
+			var button = Ui.Button(trait.Name, tx, ty, 119, 36, () => ToggleTrait(trait.Id), 0, 18);
 			_traitButtons[trait.Id] = button;
 		}
-		_choices.Add((Ui.Text("", 380, -30, 14, Palette.Dim), () =>
+		_choices.Add((Ui.Text("", 248, -106, 24, Palette.Ink, centered: false, font: Ui.Bold), () => catalog.Species[_species].Name));
+		_choices.Add((Ui.Text("", 248, -136, 18, Palette.Dim, centered: false), () =>
 			$"Lives about {catalog.Species[_species].LifespanDays:0} days"));
 		for (int i = 0; i < catalog.Species.Max(species => species.Needs.Count); i++)
 		{
 			int need = i;
-			_choices.Add((Ui.Text("", 380, -54 - 22 * i, 14, Palette.Dim), () => SpeciesNeed(need)));
+			_choices.Add((Ui.Text("", 248, -162 - 20 * i, 16, Palette.Dim, centered: false), () => SpeciesNeed(need)));
 		}
-		_error = Ui.Text("", 0, -230, 16, Palette.Warn);
-		Ui.Button("HATCH  ENTER", 0, -290, 260, 48, Hatch, Keys.Enter, 18);
-		if (Sim.State.Memorial.Count > 0) Ui.Button("MEMORIAL", -460, -290, 180, 40, () => App.Show(new MemorialScreen()), 0, 15);
+		_error = Ui.Text("", 0, -241, 19, Palette.Warn);
+		Ui.IconButton("Hatch", Art.Hud(Icon.Egg), 0, -289, 285, 60, Hatch, Keys.Enter, "Enter", primary: true);
+		if (Sim.State.Memorial.Count > 0) Ui.IconButton("Memorial", Art.Symbol(Glyph.Book), -489, -289, 166, 43, () => App.Show(new MemorialScreen()), tint: Palette.Accent);
 
 		_preview = new PetView(App.World);
-		_preview.BaseY = -130;
+		_preview.BaseY = -133;
 		_preview.TargetX = 0;
+	}
+
+	void Section(string title, Glyph icon, float x, float y)
+	{
+		Ui.Image(Art.Symbol(icon), x + 10, y, 24, 24, 20, Palette.Accent);
+		Ui.Text(title, x + 31, y, 23, Palette.Accent, centered: false, font: Ui.Display);
 	}
 
 	string SpeciesNeed(int index)
@@ -273,15 +318,16 @@ public sealed class CreateScreen : Screen
 		var needs = Sim.Catalog.Species[_species].Needs;
 		if (index >= needs.Count) return "";
 		var (name, multiplier) = needs.ElementAt(index);
-		return $"{name} x{multiplier:0.##}";
+		return $"{char.ToUpperInvariant(name[0])}{name[1..]}  ×{multiplier:0.##}";
 	}
 
 	void Row(string caption, ref float y, Func<string> text, Action<int> change)
 	{
-		Ui.Text(caption, -560, y - 6, 16, Palette.Dim, centered: false);
-		Ui.Button("<", -400, y, 40, 34, () => change(-1), 0, 18);
-		var label = Ui.Text("", -300, y - 8, 18);
-		Ui.Button(">", -200, y, 40, 34, () => change(1), 0, 18);
+		Ui.Text(caption, -590, y, 20, Palette.Dim, centered: false);
+		Ui.Panel(-373, y, 242, 36, 0, inset: true);
+		Ui.Button("<", -474, y, 37, 33, () => change(-1), 0, 21);
+		var label = Ui.Text("", -373, y, 21, font: Ui.Bold);
+		Ui.Button(">", -272, y, 37, 33, () => change(1), 0, 21);
 		_choices.Add((label, text));
 		y -= 50;
 	}
@@ -331,6 +377,6 @@ public sealed class CreateScreen : Screen
 		_previewPet.Look.Pattern = _pattern;
 		_previewPet.Look.Eyes = _eyes;
 		_previewPet.Look.Build = _build;
-		_preview.Update(dt, Sim.Catalog, _previewPet, 1.3f);
+		_preview.Update(dt, Sim.Catalog, _previewPet, 1.61f);
 	}
 }

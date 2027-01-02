@@ -11,7 +11,7 @@ inherits it and leaves the normal save in `%APPDATA%\Hearthling` untouched.
 | Step | Action | Expect | Requirements |
 | --- | --- | --- | --- |
 | 1 | `lion_run` with no save | `Screen` is `Create`. The toast names the daily allowance and `Coins` is 180. | UI-01, ECON-04 |
-| 2 | Tap `Right`, click the Playful trait (260, 190) and the Social trait (385, 98), then tap `Enter` | `Screen` is `Home` and `Stage` is `Egg`. A Snoutling egg shows a countdown. | UI-02, UI-06, PET-01 |
+| 2 | Tap `Right`, click the Playful trait (294, 153) and the Social trait (421, 65), then tap `Enter` | `Screen` is `Home` and `Stage` is `Egg`. A Snoutling egg shows a countdown. | UI-02, UI-06, PET-01 |
 | 3 | Tap `F9` | `Stage` is `Baby`. The toast says the pet hatched. | UI-09, LIFE-01 |
 | 4 | Tap `F10` | `Stage` is `Child`. `Signal` is `FoodBowlEmpty` and the home screen shows "Begging at an empty bowl". | AUTO-05, UI-02 |
 | 5 | Tap `W`, then `F`, then click the first option (−150, −3) | The bowls fill. A feed picker lists the food, and hunger rises. | UI-03, UI-04, ITEM-04 |

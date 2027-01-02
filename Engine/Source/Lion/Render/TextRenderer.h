@@ -43,6 +43,7 @@ namespace Lion
 		Reference<BitmapFont> mFont;
 		std::vector<Scope<Sprite>> mGlyphs;
 		std::vector<uint32> mCodepoints;
+		std::vector<float32> mGlyphPositions;
 		std::string mBuiltText;
 		std::string mBuiltFontPath;
 
